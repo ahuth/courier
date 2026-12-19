@@ -13,7 +13,7 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [x] Highlands with ravines, long-jump gaps and steep slopes
 - [x] Mountain expansion with exposed ledges, vertical routes and hidden passages. Use the shared stamina pool for climbing.
 - [x] Coastal cliffs with sea caves, isolated beaches and precarious trails
-- [ ] Lake and waterfalls with swimming, diving and underwater caves. Diving drains the same stamina pool as climbing. The fox automatically surfaces when stamina runs out.
+- [x] Lake and waterfalls with swimming, diving and underwater caves. Diving drains the same stamina pool as climbing. The fox automatically surfaces when stamina runs out.
 - [ ] A static map that starts blank and fills through exploration. No minimap or live location marker. Try zooming in as the fox pulls it from the satchel.
 - [ ] Optional timed deliveries that reward learning routes. Keep free exploration untimed.
 - [ ] Bring back a form of collectible once it serves exploration.

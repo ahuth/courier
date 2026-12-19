@@ -113,7 +113,7 @@
     <footer>
       <div><kbd id="moveKeys"></kbd> Move</div>
       <div><kbd id="jumpKey"></kbd> Jump ×2</div>
-      <div><kbd id="duckKey"></kbd> Crouch</div>
+      <div><kbd id="duckKey"></kbd> Crouch / Dive</div>
       <div><kbd id="longKeys"></kbd> Long jump</div>
       <div id="look"><kbd>Click</kbd> Mouse look</div>
       <div><kbd id="resetKey"></kbd> Reset</div>
@@ -190,7 +190,14 @@ function ball(x, y, z, w, h, d, c, p, detail = 0) {
   o.scale.set(w, h, d);
   return o;
 }
-const sea = mesh(new T.PlaneGeometry(400, 400), 0x37bfc6, 0, -4, 0, scene);
+const oceanShape=new T.Shape();
+oceanShape.moveTo(-200,-200);
+for(const [x,y] of [[200,-200],[200,200],[-200,200],[-200,-200]])oceanShape.lineTo(x,y);
+const lakeHole=new T.Path();
+lakeHole.moveTo(-48,52);
+for(const [x,y] of [[-48,77],[-15,77],[-15,52],[-48,52]])lakeHole.lineTo(x,y);
+oceanShape.holes.push(lakeHole);
+const sea = mesh(new T.ShapeGeometry(oceanShape), 0x37bfc6, 0, -4, 0, scene);
 sea.rotation.x = -pi / 2;
 sea.castShadow = false;
 for (let i = 0; i < 420; i++)
@@ -263,7 +270,7 @@ function land(x,z,y,r,depth=r,angle=0) {
   }
   layer(0,-.21,1,1,turf);
   layer(-.21,null,1,.995,alpine?0xbdd2e4:north?0x536b62:0x996940);
-  layer(null,-y-6,.995,.94,rock);
+  layer(null,-y-13,.995,.94,rock);
   for(let i=0;i<n;i++){
     const [u,v]=points[i], [a,b]=points[(i+1)%n];
     const t=.2+rand()*.6, size=.35+rand()*.65;
@@ -1082,7 +1089,7 @@ function ridge(rim,base,gx=0,gz=0,grass=moor){
       const [a,b]=hypot(u,v)<.5?[x,z]:rim[(n-j)%n];
       const offset=pos.getY(i)>0?top:bottom;
       const depth=offset===null?-root[(n-j)%n]:offset;
-      pos.setXYZ(i,a-x,depth===-Infinity?-6-y:gx*(a-x)+gz*(b-z)+depth,b-z);
+      pos.setXYZ(i,a-x,depth===-Infinity?-13-y:gx*(a-x)+gz*(b-z)+depth,b-z);
     }
     g.computeVertexNormals();
     mesh(g,color,x,y,z);
@@ -1410,6 +1417,134 @@ function surf(x,z,u,v){
 surf(61,28,57,35);surf(57,35,46,39);surf(46,39,38,38);
 surf(69,3,69,8);surf(69,8,60,13);surf(75,-7,68,-4);
 
+// Mirrorwater, tucked behind West Spire. The shoreline extends past the
+// water rectangle on all four sides, separating the lake from the sea.
+const lakeY=2.8,seaY=-4;
+function inLake(x,z){return x>=-48 && x<=-15 && z>=-77 && z<=-52}
+function waterLevel(x,z){return inLake(x,z)?lakeY:seaY}
+const lake=mesh(new T.PlaneGeometry(33,25),0x2bbfc1,-31.5,lakeY,-64.5,scene);
+lake.rotation.x=-pi/2;
+lake.castShadow=false;
+for(const surface of [lake,sea]){
+  surface.material=surface.material.clone();
+  surface.material.transparent=true;
+  surface.material.side=T.DoubleSide;
+  surface.material.depthWrite=false;
+  surface.renderOrder=1;
+}
+// A shallow shelf on the south bank and two beaches make low exits.
+ridge([[-52,-57],[-43,-57],[-36,-55],[-35,-50],[-45,-44],[-51,-47]],3.55,0,0,0x90b95a);
+ridge([[-38,-55],[-28,-55],[-23,-52],[-25,-48],[-38,-49]],3.34,0,0,dune);
+ridge([[-26,-55],[-14,-56],[-12,-51],[-26,-50]],3.5,0,0,dune);
+ridge([[-53,-79],[-46,-79],[-45,-54],[-52,-50]],6.8);
+ridge([[-50,-68],[-44,-69],[-43,-60],[-47,-56]],3.4,0,0,dune);
+ridge([[-17,-78],[-11,-77],[-10,-54],[-17,-54]],4.15);
+ridge([[-19,-70],[-15,-72],[-13,-64],[-18,-60]],3.52,0,0,dune);
+ridge([[-52,-82],[-12,-82],[-12,-75],[-49,-74]],9.35);
+ridge([[-46,-79],[-39,-80],[-37,-73],[-45,-72]],12.3);
+ridge([[-26,-79],[-18,-79],[-17,-73],[-25,-72]],14.5);
+ridge([[-40,-77],[-36,-77],[-35,-73],[-40,-72]],6.5);
+ridge([[-38,-75],[-34,-75],[-33,-72],[-37,-71]],4.45);
+ridge([[-18,-75],[-14,-75],[-15,-71],[-18,-71]],6.8);
+ridge([[-47,-58],[-43,-60],[-39,-57],[-41,-54]],5.2);
+box(-31.5,-7.2,-64.5,33,1,25,0x559d95);
+box(0,-13,0,360,1,360,0x417f89);
+// Two submerged tunnels with an open pool between them. Roof undersides
+// use the same ceiling collision as the sea caves.
+function grotto(x,z,w,d,top,bottom){
+  footprint(x,z,top,w,d);
+  platforms.at(-1).bottom=bottom;
+  box(x,(top+bottom)/2-.11,z,w,top-bottom-.22,d,0x506374);
+  box(x,top-.11,z,w,.22,d,0x82b450);
+  for(const side of [-1,1])for(let j=0;j<d;j++){
+    const u=x+side*w/2,v=z-d/2+j+.5;
+    ball(u,top-.27,v,.53,.55,.68,0x6b8c4c);
+    ball(u,bottom+.47,v,.61,.5+rand()*.39,.7,0x466674);
+  }
+}
+for(const [x,w,h] of [[-38,5.5,5.5],[-25,6.4,6.3]]){
+  grotto(x,-65,w,9,h,-1.15);
+  for(const z of [-60,-70]){
+    land(x,z,h+.45,4.2,2.5);
+    tree(x,z,.88,x===-38);
+  }
+  for(const end of [-1,1])for(const side of [-1,1]){
+    const u=x+end*(w/2+.4),v=-65+side*2;
+    for(let i=0;i<5;i++){
+      const shard=cyl(u+sin(i)*.48,-6.18,v+cos(i)*.46,.05,.27,1+rand(),0x61e4e0,5);
+      shard.rotation.z=sin(i)*.4;
+      shard.material.emissive.setHex(0x237a93);
+    }
+  }
+}
+// Cascades frame a dry ledge at the back of the lake.
+const torrents=[];
+for(const [x,z,h,width] of [[-42,-71.9,12.3,3.1],[-22,-71.9,14.5,4.6],[-30,-74,9.35,2.3]]){
+  const count=Math.ceil(width/.32);
+  for(let i=0;i<count;i++){
+    const u=x-width/2+i*.32;
+    const sheet=box(u,(h+lakeY)/2,z,.34,h-lakeY,.27,i%3?0x57c9df:0x94e2ec,scene);
+    sheet.castShadow=false;
+    box(u,h+.02,z-.94,.34,.09,2.1,0x57c9df);
+    ball(u,lakeY+.13,z+.12,.63,.22+rand()*.46,.68,0xe1fbef);
+    const fleck=box(u,h,z+.17,.076,.34+rand()*.92,.06,0xd6ffff,scene);
+    torrents.push({fleck,h,offset:rand()});
+  }
+}
+const ripplesLake=[];
+for(let i=0;i<115;i++){
+  const x=-47+rand()*31,z=-76+rand()*23;
+  const wave=box(x,lakeY+.03,z,.36+rand()*1.5,.014,.068,0x9ce7df,scene);
+  wave.castShadow=false;
+  ripplesLake.push(wave);
+}
+for(let i=0;i<260;i++){
+  const x=-46+rand()*29,z=-74+rand()*19;
+  if(floor(x,z,0,-4)>-6.7)continue;
+  const r=.14+rand()*.58;
+  ball(x,-6.72,z,r,r*.63,r*.88,i%2?0x598084:0x789c92);
+  if(i%4===0)for(let j=-1;j<=1;j++)
+    cyl(x+j*.16,-6.27,z,.025,.13,.83+rand(),i%2?0x18846f:0x98b453,5).rotation.z=j*.28;
+}
+for(const [x,z] of [[-34,-54],[-20,-55],[-44,-61],[-18,-65],[-36,-72]]){
+  for(let i=0;i<16;i++){
+    const u=x+sin(i*2)*1.23,v=z+cos(i)*.75;
+    cyl(u,lakeY+.045,v,.29,.29,.05,0x68a73c,9);
+    if(i%5===0)ball(u,lakeY+.17,v,.18,.16,.18,0xffb8ad);
+  }
+}
+// Shallow coral gardens below the beaches and the fishing pier.
+for(const [cx,cz] of [[43,47],[57,39],[73,14],[78,-5],[9,50],[-14,49],[-41,49]]){
+  for(let i=0;i<42;i++){
+    const a=i*2.4,r=rand()*8;
+    const x=cx+r*cos(a),z=cz+r*sin(a);
+    if(floor(x,z)>-12)continue;
+    const size=.36+rand()*.88;
+    ball(x,-12.52,z,size,.55*size,size*.89,0x587781);
+    if(i%3===0){
+      for(let j=-2;j<=2;j++){
+        const h=.66+rand()*1.7;
+        cyl(x+.23*j,-12.39+h*.5,z,.08,.16,h,j%2?0x31856c:0x83ad61,5).rotation.z=j*.16;
+      }
+    }else if(i%3===1){
+      for(let j=0;j<5;j++){
+        const h=.37+rand()*.9;
+        cyl(x+.43*cos(j*2),-12.12+h*.46,z+.43*sin(j*2),.16,.095,h,j%2?0xef8355:0xec5783,6);
+      }
+    }
+  }
+}
+const fish=[];
+for(let i=0;i<16;i++){
+  const group=new T.Group();
+  scene.add(group);
+  const color=i%3?0xff9f32:0xffce57;
+  ball(0,0,0,.36,.17,.12,color,group);
+  cyl(-.39,0,0,.02,.17,.26,color,4,group).rotation.z=-pi/2;
+  for(const side of [-1,1])ball(.19,.04,side*.093,.036,.036,.036,0x25333d,group);
+  fish.push(group);
+}
+
 const overheads=platforms.filter(o=>o.bottom!==undefined);
 
 // Batch stationary geometry by material.
@@ -1520,6 +1655,131 @@ function wallEffects(dt) {
     d.puff.scale.setScalar(.12*Math.sin(pi*Math.max(0,d.life)/.38));
   }
 }
+// Swimming uses the climb stamina pool, spending it more slowly underwater.
+let swimming=false, surfacing=false, diveLocked=false, stroke=0;
+const returnPath=[];
+const waterline=()=>waterLevel(p.x,p.z)-1.02;
+function enterWater(){
+  swimming=true;
+  ground=climbing=long=false;
+  contact=lastKick=pullUp=null;
+  kickTime=grace=buffer=jumps=brace=0;
+  p.y=waterline();
+  v.y=0;
+}
+function swim(dt,dx,dz,dive){
+  const surface=waterline();
+  const atSurface=p.y>=surface-.015;
+  if(!dive)diveLocked=false;
+  if(buffer>0 && atSurface && !surfacing){
+    swimming=false;
+    buffer=0;
+    jumps=1;
+    v.y=13.4;
+    v.x=dx*8;v.z=dz*8;
+    pose.position.y=0;
+    shadow.visible=true;
+    return false;
+  }
+  if(buffer>0)diveLocked=true;
+  buffer=0;
+  const descending=dive && !diveLocked && !surfacing && stamina.current>0;
+  if(descending || !atSurface){
+    stamina.current=Math.max(0,stamina.current-dt*3.2);
+    if(!stamina.current){surfacing=diveLocked=true}
+  }else stamina.current=Math.min(stamina.max,stamina.current+dt*14);
+
+  // Under a ceiling, remember the actual path from the last open shaft.
+  // Retrace that path on exhaustion, then float up without crossing rock.
+  if(surfacing && returnPath.length){
+    for(let i=0;i<3 && returnPath.length;i++)p.copy(returnPath.pop());
+    v.setScalar(0);
+  }else{
+    const speed=surfacing?0:atSurface?7.1:6.5;
+    v.x=T.MathUtils.damp(v.x,dx*speed,10,dt);
+    v.z=T.MathUtils.damp(v.z,dz*speed,10,dt);
+    if(surfacing)v.x=v.z=0;
+    const oldX=p.x,oldZ=p.z;
+    p.x+=v.x*dt;p.z+=v.z*dt;
+    // The outer current holds swimmers inside the coastal shelf.
+    const distance=hypot(p.x,p.z);
+    if(distance>94){p.x*=94/distance;p.z*=94/distance}
+    for(const o of platforms){
+      if(o.branch || Math.abs(p.x-o.x)>o.r+.4 || Math.abs(p.z-o.z)>o.r+.4 ||
+        heightAt(o,p.x,p.z)<=p.y || (o.bottom!==undefined && p.y+2<=o.bottom))continue;
+      let gap=Infinity,face;
+      for(const edge of o.edges){
+        const d=edge.limit-(p.x-o.x)*edge.nx-(p.z-o.z)*edge.nz;
+        if(d<gap){gap=d;face=edge}
+      }
+      if(gap>-.3){
+        p.x+=face.nx*(gap+.3);
+        p.z+=face.nz*(gap+.3);
+      }
+    }
+    if(waterline()!==surface || floor(p.x,p.z,.16,p.y+2)>p.y+.01){
+      p.x=oldX;p.z=oldZ;
+    }
+    const bed=inLake(p.x,p.z)?-6.53:-12.26;
+    let ceiling=surface;
+    for(const o of overheads)if(p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28 && o.bottom-2<surface)
+      ceiling=Math.min(ceiling,o.bottom-2.02);
+    if(!surfacing){
+      if(ceiling===surface) returnPath.length=0;
+      else if(!returnPath.length || returnPath.at(-1).distanceToSquared(p)>.0025)
+        returnPath.push(new T.Vector3(oldX,p.y,oldZ));
+    }
+    v.y=T.MathUtils.damp(v.y,descending?-4.4:5.6,12,dt);
+    p.y=T.MathUtils.clamp(p.y+v.y*dt,Math.max(bed,floor(p.x,p.z,.16,p.y+2)),ceiling);
+    if(p.y>=surface-.001){
+      p.y=surface;
+      v.y=0;
+      surfacing=false;
+    }
+  }
+  stroke+=dt*(5+hypot(v.x,v.z));
+  fox.scale.y=1;
+  pose.position.set(0,.21+.052*sin(stroke),0);
+  pose.rotation.x=p.y<surface-.38?-1.08:-.48;
+  paw.visible=shadow.visible=false;
+  for(let i=0;i<2;i++){
+    const side=i?1:-1,beat=side*sin(stroke);
+    arms[i].rotation.set(beat,0,side*.98);
+    arms[i].position.set(side*.45,.85,-.22*beat);
+    legs[i].position.set(side*.19,.22,.16*beat);
+  }
+  tail.rotation.y=.42*sin(stroke);
+  target.lerp(p,1-Math.exp(-dt*14));
+  return true;
+}
+const wake=mesh(new T.RingGeometry(.62,.69,28),0xbff8ed,0,0,0,scene);
+wake.rotation.x=-pi/2;
+wake.castShadow=false;
+const bubbles=Array.from({length:12},()=>ball(0,0,0,.05,.05,.05,0xb6f5ff,scene));
+let waterTime=0;
+function animateWater(dt){
+  waterTime+=dt;
+  const t=waterTime,level=waterLevel(p.x,p.z);
+  wake.visible=swimming && p.y>level-1.44;
+  wake.position.set(p.x,level+.052,p.z);
+  wake.scale.set(1+.08*sin(stroke),1+.12*cos(stroke),1);
+  for(let i=0;i<bubbles.length;i++){
+    const b=bubbles[i],age=(t*.85+i*.483)%1;
+    b.visible=swimming && p.y+1.4+age*2<level;
+    b.position.set(p.x+.34*sin(i*11+t),p.y+1.4+age*2,p.z+.34*cos(i*5+t));
+    b.scale.setScalar(.028+age*.047);
+  }
+  for(const {fleck,h,offset} of torrents){
+    fleck.position.y=h-(h-lakeY)*((t*1.35+offset)%1)**2;
+  }
+  ripplesLake.forEach((wave,i)=>wave.scale.x=.65+.45*sin(t*1.7+i));
+  fish.forEach((f,i)=>{
+    const a=t*.52+i*2.3;
+    f.position.set(-31.6+sin(a)*(i%2?11:3),-4.55+.52*sin(2*a),-65+cos(a)*1.24);
+    f.rotation.y=Math.atan2(sin(a)*1.24,cos(a)*(i%2?11:3));
+  });
+}
+
 const obstacles = [...platforms, ...walls];
 const keys = new Set(),
   p = fox.position,
@@ -1537,6 +1797,10 @@ let yaw = 0,
 let pullUp = null;
 let safe = new T.Vector3(0, 0, 18);
 function reset(home) {
+  swimming=surfacing=diveLocked=false;
+  returnPath.length=0;
+  pose.position.y=0;
+  shadow.visible=true;
   climbing=false;
   stamina.current=stamina.max;
   pullUp = null;
@@ -1604,7 +1868,7 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Jump into a wall to grab it. Hold forward to climb. Hanging also drains stamina. Jump to kick away.";
+    : "Hold forward on walls to climb. In water, hold crouch to dive and release to rise. Jump at the surface to exit.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
   byId("duckKey").textContent = label(bindings.Crouch);
@@ -1733,6 +1997,7 @@ function move(dt) {
     const limit = Math.PI * dt / 0.14;
     fox.rotation.y += T.MathUtils.clamp(turn, -limit, limit);
   }
+  if(swimming && swim(dt,dx,dz,crouch))return;
   grace = ground ? 0.098 : grace - dt;
   kickTime = Math.max(0,kickTime-dt);
   // Require a substantially different wall direction before another kick.
@@ -1895,7 +2160,10 @@ function move(dt) {
     long = false;
     if (y >= -2.85 && floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
-  if (p.y < -4) reset(false);
+  if (!ground && p.y<=waterline() && v.y<=0 && y<waterline()){
+    enterWater();
+    return;
+  }
   if(contact) {
     const {nx,nz}=contact;
     const inward=Math.min(0,v.x*nx+v.z*nz);
@@ -1961,6 +2229,7 @@ function frame(now) {
     brushPines(1 / 120);
     lag -= 1 / 120;
   }
+  animateWater(elapsed);
   showStamina();
   lightCaves();
   for(const {edge,px,pz,nx,nz} of breakers){
@@ -1980,6 +2249,13 @@ function frame(now) {
   // Keep a predictable orbit even in narrow alleys and dense foliage.
   const radius = 7.6;
   camera.position.copy(aim).addScaledVector(dir, radius);
+  if(swimming){
+    const depth=waterline()-p.y;
+    const blend=T.MathUtils.smoothstep(depth,.16,2.4);
+    const bed=inLake(p.x,p.z)?-6.7:-12.5;
+    camera.position.y=T.MathUtils.lerp(Math.max(camera.position.y,waterline()+1.65),
+      T.MathUtils.clamp(camera.position.y,bed+.48,waterline()+.45),blend);
+  }
   // Fade just the obstructing pine tiers, so nearby branches still react visibly.
   sight.set(camera.position,dir.clone().negate());
   sight.far=radius;
@@ -1996,7 +2272,14 @@ function frame(now) {
   }
   camera.lookAt(aim);
   // Clearer air at altitude lets distant landmarks guide the descent.
-  scene.fog.density = .014 - .007*T.MathUtils.smoothstep(camera.position.y,9,29);
+  const submerged=swimming && p.y<waterline()-.55;
+  const underwater=camera.position.y<waterLevel(camera.position.x,camera.position.z);
+  sky.visible=!underwater;
+  scene.background.setHex(underwater?0x20798b:0xffefd1);
+  scene.fog.color.setHex(underwater?0x20798b:0xffefda);
+  scene.fog.density=underwater ? .064 : .014-.007*T.MathUtils.smoothstep(camera.position.y,9,29);
+  lake.material.opacity=underwater ? .41 : submerged ? .14 : .73;
+  sea.material.opacity=underwater ? .41 : submerged ? .14 : .91;
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
