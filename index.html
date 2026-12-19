@@ -337,13 +337,18 @@ function clearance(x,z,p) {
   for(const e of p.edges) gap=Math.min(gap,e.limit-u*e.nx-v*e.nz);
   return gap;
 }
+function heightAt(o,x,z) {
+  return o.gx || o.gz ? o.y+o.gx*(x-o.x)+o.gz*(z-o.z) : o.y;
+}
 function floor(x,z,margin=0,head=Infinity) {
   let y=-20;
   for(const p of platforms){
     if(p.branch && head < p.y+1.999)continue;
     if(p.bottom && head<=p.bottom)continue;
-    if(p.y<=y || Math.abs(x-p.x)>p.r+margin || Math.abs(z-p.z)>p.r+margin)continue;
-    if(clearance(x,z,p)>-margin)y=p.y;
+    if(Math.abs(x-p.x)>p.r+margin || Math.abs(z-p.z)>p.r+margin)continue;
+    const top=heightAt(p,x,z);
+    const padding=p.gx!==undefined && margin>0 ? .001 : margin;
+    if(top>y && clearance(x,z,p)>-padding)y=top;
   }
   return y;
 }
@@ -584,7 +589,7 @@ function mill(x, z, s) {
 for(const [x,z] of [[-12,0],[-10,3],[12,2],[10,-3],[-22,19],[-28,12],
  [-32,1],[-37,5],[-44,-9],[-46,-2],[-34,-20],[-48,0],[-53,-19],
  [-28,-26],[-36,-34],[-30,-50],[-17,-54],[-12,-48],[-8,-55],
- [6,-54],[18,-56],[24,-51],[31,-45],[33,-30],[39,-20],[37,-8],
+ [6,-54],[15,-56],[23,-49],[31,-45],[33,-30],[39,-20],[37,-8],
  [30,6],[25,14],[45,20],[20,0],[19,-14],[-19,-29],[-24,-34],
  [-1,-36],[17,-36],[25,-35],[-19,14],[-18,10],[30,-16]]) {
   tree(x,z,1.2+rand()*.8,rand()<.28);
@@ -1041,6 +1046,142 @@ function animateForest(dt){
   });
 }
 
+// Windward Highlands. The heather trail climbs from the falls, crosses
+// two cuts in the ridge and descends to the lighthouse headland.
+const heathStart=platforms.length;
+const moor=0xabb64b, goldGrass=0xceb450, granite=0x66586a;
+// Convex rims in clockwise order as viewed from above (+Z down on the map).
+// A single plane supplies both the rendered crest and its collision height.
+function ridge(rim,base,gx=0,gz=0,grass=moor){
+  const n=rim.length;
+  const x=rim.reduce((s,q)=>s+q[0],0)/n, z=rim.reduce((s,q)=>s+q[1],0)/n;
+  const y=base+gx*(x-rim[0][0])+gz*(z-rim[0][1]);
+  const edges=[],root=rim.map(()=>.55+rand()*.94);
+  for(let i=0;i<n;i++){
+    const [a,b]=rim[i],[c,d]=rim[(i+1)%n],len=hypot(c-a,d-b);
+    const nx=(d-b)/len,nz=(a-c)/len;
+    edges.push({nx,nz,limit:(a-x)*nx+(b-z)*nz});
+  }
+  const r=Math.max(...rim.map(([a,b])=>hypot(a-x,b-z)));
+  const patch={x,y,z,r,gx,gz,edges};
+  platforms.push(patch);
+  function band(top,bottom,color){
+    const g=new T.CylinderGeometry(1,1,1,n);
+    const pos=g.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const u=pos.getX(i),v=pos.getZ(i);
+      const j=(Math.round(Math.atan2(u,v)*n/(2*pi))+n)%n;
+      const [a,b]=hypot(u,v)<.5?[x,z]:rim[(n-j)%n];
+      const offset=pos.getY(i)>0?top:bottom;
+      const depth=offset===null?-root[(n-j)%n]:offset;
+      pos.setXYZ(i,a-x,depth===-Infinity?-6-y:gx*(a-x)+gz*(b-z)+depth,b-z);
+    }
+    g.computeVertexNormals();
+    mesh(g,color,x,y,z);
+  }
+  band(0,-.24,grass);
+  band(-.24,null,0x997044);
+  band(null,-Infinity,granite);
+  // Broken basalt ribs below the lip echo the changes in the turf above.
+  for(let i=0;i<n;i++){
+    const [a,b]=rim[i],[c,d]=rim[(i+1)%n],{nx,nz}=edges[i];
+    const length=hypot(c-a,d-b);
+    for(let f=.09;f<.99;f+=1.35/length){
+      const u=a+(c-a)*f,v=b+(d-b)*f,top=heightAt(patch,u,v);
+      if(floor(u+nx*.6,v+nz*.6)>top-.7)continue;
+      const size=.42+rand()*.55;
+      const rib=ball(u-nx*.28,top-3-rand()*1.9,v-nz*.28,size,2.65,size,
+        rand()<.5?0x736072:0x554e62);
+      rib.rotation.y=i+f;
+      for(let j=0;j<3;j++){
+        const t=f+j*.27/length;
+        const px=a+(c-a)*t,pz=b+(d-b)*t;
+        ball(px,heightAt(patch,px,pz)-.29,pz,.33,.28+rand()*.47,.34,
+          grass===goldGrass?0xb18b37:0x828633);
+      }
+    }
+  }
+
+}
+// The gorge floor joins the eastern pass at both ends.
+ridge([[23,-61],[38,-68],[55,-65],[58,-52],[48,-37],[34,-37],[22,-48]],4,0,0,0x789459);
+ridge([[36,-48],[43,-44],[42,-35],[36,-33],[31,-40]],6.5,0,0,0x859f52);
+ridge([[38,-39],[43,-40],[45,-35],[39,-32]],8.8);
+ridge([[19,-58],[22,-62],[30,-61],[30,-51],[27,-49],[19,-52]],4,10.8/11,0,goldGrass);
+ridge([[30,-51],[34,-51],[33,-45],[28,-43],[26,-47]],14.8,0,-.85);
+// A level takeoff and a full-width far lip leave room for a running start.
+ridge([[30,-61],[34,-61],[34,-51],[30,-51]],14.8,0,0,goldGrass);
+ridge([[44.6,-61],[47,-62],[47,-50],[44.6,-50]],14.8,0,0,goldGrass);
+ridge([[47,-62],[49,-63],[52,-62],[52,-50],[47,-50]],14.8,4.2/5,0,goldGrass);
+ridge([[52,-62],[57,-61],[60,-55],[59,-50],[52,-50]],19,0,0,goldGrass);
+ridge([[51,-39.4],[59,-39.4],[59,-36],[51,-36]],18.6,0,0,goldGrass);
+ridge([[51,-36],[59,-36],[58,-29],[53,-29],[50,-34]],18.6,0,-.9,goldGrass);
+// The northern switchback returns to the lip without a forced reset.
+ridge([[39,-66],[44,-68],[49,-65],[48,-62],[40,-61]],6.4);
+ridge([[47,-68],[54,-68],[56,-63],[51,-61],[47,-63]],9.2);
+ridge([[53,-65],[58,-65],[61,-60],[56,-58]],12);
+ridge([[56,-61],[62,-60],[63,-54],[59,-53],[55,-57]],14.7);
+ridge([[58,-55],[63,-56],[64,-51],[60,-48],[57,-49]],17);
+// The second ravine winds back toward the coastal cairns.
+ridge([[45,-51],[58,-52],[63,-45],[58,-38],[47,-37],[41,-41]],5.3,0,0,0x849955);
+ridge([[44,-45],[48,-42],[47,-35],[43,-33],[40,-39]],7.9);
+ridge([[46,-39],[50,-38],[49,-32],[45,-31],[43,-34]],10.45);
+ridge([[53,-48],[58,-48],[60,-44],[54,-43]],7.6);
+ridge([[59,-48],[62,-48],[63,-42],[58,-42]],10.2);
+ridge([[61,-45],[65,-44],[64,-38],[60,-36],[58,-40]],12.85);
+ridge([[59,-40],[63,-40],[63,-35],[59,-33],[57,-36]],15.5);
+// Wind-eroded stone fins and heather seams make the gullies legible.
+ridge([[36,-54],[38,-56],[39,-52],[38,-47],[35,-48]],9.5);
+ridge([[49,-48],[51,-47],[50,-42],[48,-41],[47,-44]],10.8);
+ridge([[24,-63],[29,-66],[33,-63],[29,-60]],12.7);
+ridge([[45,-62],[48,-64],[50,-61],[48,-59],[45,-59]],18.2);
+for(const patch of platforms.slice(heathStart)){
+  for(let i=0;i<patch.r*patch.r*1.6;i++){
+    const x=patch.x+(rand()*2-1)*patch.r,z=patch.z+(rand()*2-1)*patch.r;
+    const edge=clearance(x,z,patch);
+    if(edge<.16||edge>2.2&&rand()<.76)continue;
+    const y=heightAt(patch,x,z);
+    if(floor(x,z)>y+.01)continue;
+    if(rand()<.17){
+      ball(x,y,z,.24+rand()*.3,.21,.28,0x82776d);
+      continue;
+    }
+    const bloom=sin(x*1.3)+cos(z*.97)>.48;
+    for(let j=-1;j<=1;j++){
+      const h=.24+rand()*.38;
+      cyl(x+j*.075,y+h*.36,z,.012,.07,h,0x879336,4).rotation.z=-j*.34;
+      if(bloom)ball(x+j*.15,y+h*.73,z,.105,.17,.105,j?0xa25595:0xe093c9);
+    }
+  }
+}
+// Split standing stones frame the skyline above the two ravines.
+for(const [x,z,h,r] of [[26,-63,4.6,1.2],[28,-63,2.9,.8],[47,-61,4.3,1.1],
+  [48.7,-61,2.8,.69],[57,-58,3.7,1],[58,-57,2.4,.67],
+  [61,-53,2.8,.92],[37,-52,3.3,.78],[49,-45,2.75,.73],[51.7,-36,3.1,.85]]){
+  const y=floor(x,z);
+  const stone=cyl(x,y+h/2,z,r*.62,r,h,0x685b66,6);
+  stone.rotation.z=.08;
+  cyl(x-.04*h,y+h,z,r*.49,r*.65,.24,0x988674,6);
+  walls.push({x,z,r:r*.9,y:y+h+.12});
+  for(let j=0;j<7;j++){
+    const t=j*2.4;
+    ball(x+r*sin(t),y+.08,z+r*cos(t),.46,.22,.42,j%2?0xa24d89:0x737d37);
+  }
+}
+// Slim red pennants mark the two crossings. Cairns mark the slower bypass.
+for(const [x,z] of [[33,-59],[45,-59],[53,-50.4],[53,-39],[22,-54]]){
+  const y=floor(x,z);
+  cyl(x,y+1.43,z,.046,.082,2.86,timber,7);
+  for(let i=0;i<5;i++)
+    box(x+.17+i*.315,y+2.46+.1*sin(i*1.5),z,.34,.5-i*.073,.055,i===1?cream:red);
+}
+for(const [x,z] of [[39,-62],[46,-65],[53,-66],[59,-62],[61,-56],[60,-51],
+  [55,-46],[61,-44],[62,-39],[46,-36],[39,-41],[28,-46]]){
+  const y=floor(x,z);
+  for(let i=0;i<4;i++)
+    ball(x+.07*sin(i*4),y+.17+i*.32,z,.57-i*.1,.22,.44-i*.066,i===3?0xffad42:0x827776);
+}
+
 // Batch stationary geometry by material.
 const batches = new Map();
 world.updateMatrixWorld();
@@ -1395,7 +1536,10 @@ function move(dt) {
   for (const o of obstacles) {
     if (o.branch) continue;
     if (ground && o.tileStep && o.y <= p.y+.17) continue;
-    if (o.y <= p.y + 0.001 || (o.bottom && p.y+2<=o.bottom)) continue;
+    if (o.bottom && p.y+2<=o.bottom) continue;
+    // A sloping face meets its crest before the player center clears the seam.
+    const stepUp=ground && o.gx!==undefined ? .4 : .001;
+    if (heightAt(o,p.x,p.z)<=p.y+stepUp) continue;
     if (Math.abs(p.x-o.x)>o.r+.32 || Math.abs(p.z-o.z)>o.r+.32) continue;
     if (o.edges) {
       let gap=Infinity, face;
@@ -1424,15 +1568,16 @@ function move(dt) {
   // the lip. Only assist a near miss with a short upward pull.
   if (contact?.surface.edges) {
     const {surface,nx,nz}=contact;
-    const rise=surface.y-p.y;
+    const lip=heightAt(surface,p.x,p.z);
+    const rise=lip-p.y;
     const apex=Math.max(0,v.y)**2/60;
     const pushing=dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
     if (rise<=apex+.8 && (pushing || pullUp || v.y>0)) {
       if (!pullUp && pushing && v.y<=2 && rise>apex && rise<=.8) {
         const x=p.x-nx*.65, z=p.z-nz*.65;
-        if (clearance(x,z,surface)>.05 && floor(x,z,.28,surface.y+2)<=surface.y+.17 &&
-            !walls.some(w=>w.y>surface.y && dist(x,z,w)<w.r+.28) &&
-            !overheads.some(o=>surface.y<o.bottom && surface.y+2>o.bottom && clearance(x,z,o)>-.28)) {
+        if (clearance(x,z,surface)>.05 && floor(x,z,.28,lip+2)<=heightAt(surface,x,z)+.17 &&
+            !walls.some(w=>w.y>lip && dist(x,z,w)<w.r+.28) &&
+            !overheads.some(o=>lip<o.bottom && lip+2>o.bottom && clearance(x,z,o)>-.28)) {
           pullUp={nx,nz,time:.32};
           v.y=Math.sqrt(60*(rise+.09));
           long=false;
@@ -1464,7 +1609,8 @@ function move(dt) {
   // underneath a crown must not teleport the fox onto its top.
   const onLeaves = leaves>base && leaves<=p.y+(ground ? .25 : .08);
   const y = onLeaves ? leaves : base;
-  if (onLeaves && ground && p.y-y<.25) p.y=y;
+  // Stay grounded across descending slopes instead of hopping down each frame.
+  if (ground && p.y>y && p.y-y<(onLeaves ? .25 : .16)) p.y=y;
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
   if (ground) {
