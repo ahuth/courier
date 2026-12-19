@@ -1304,7 +1304,7 @@ pose.add(...fox.children.slice());
 fox.add(pose);
 const paw = ball(.57,1.39,0,.115,.135,.12,ink,pose);
 paw.visible = false;
-const stamina={current:100,max:100};
+const stamina={current:50,max:50};
 const energy=document.getElementById("energy");
 let climbing=false, climbPhase=0;
 function showStamina() {
@@ -1436,7 +1436,7 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Jump into a wall to climb automatically. Jump again to kick away. Right-click also jumps.";
+    : "Jump into a wall to grab it. Hold forward to climb. Hanging also drains stamina. Jump to kick away.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
   byId("duckKey").textContent = label(bindings.Crouch);
@@ -1596,7 +1596,9 @@ function move(dt) {
     } else v.y = first ? 11 : 10.2;
   }
   buffer -= dt;
-  const speed = ground && crouch ? 3.2 : 9.5 * (long ? longJumpRange : 1);
+  // Keep the grip fixed even if the camera orbits while hanging.
+  const gripping = climbing && contact && !kickTime && b<=0;
+  const speed = gripping ? 0 : ground && crouch ? 3.2 : 9.5 * (long ? longJumpRange : 1);
   const ax = dx * speed - v.x,
     az = dz * speed - v.z;
   const rate = kickTime ? 5 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
@@ -1608,7 +1610,7 @@ function move(dt) {
   // Keep contact at rest, but let outward input release immediately.
   let hit=null;
   function touch(o,nx,nz) {
-    if(o.trunk || (!o.edges && o.y-p.y<.55) || dx*nx+dz*nz>.18) return;
+    if(o.trunk || (!o.edges && o.y-p.y<.55) || (!gripping && dx*nx+dz*nz>.18)) return;
     if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz,surface:o};
   }
   for (const o of obstacles) {
@@ -1657,8 +1659,8 @@ function move(dt) {
     ground=false;
     grace=0;
     long=false;
-    v.y=3.8;
-    climbPhase+=dt*11;
+    v.y=b<0 ? 3.8 : 0;
+    if(b<0) climbPhase+=dt*11;
     stamina.current=Math.max(0,stamina.current-42*dt);
   }
   contact = !ground && !kickTime ? hit : null;
@@ -1669,7 +1671,7 @@ function move(dt) {
     const lip=heightAt(surface,p.x,p.z);
     const rise=lip-p.y;
     const apex=Math.max(0,v.y)**2/60;
-    const pushing=climbing || dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
+    const pushing=climbing ? b<0 : dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
     if (rise<=apex+.8 && (pushing || pullUp || v.y>0)) {
       if (!pullUp && pushing && (climbing || (v.y<=2 && rise>apex)) && rise<=.8) {
         const x=p.x-nx*.65, z=p.z-nz*.65;
@@ -1685,7 +1687,7 @@ function move(dt) {
       if (pullUp || rise<=apex || v.y>0) contact=null;
     }
     // While rising toward a reachable roof, leave the second jump available.
-    if (rise<.55 || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45))
+    if (!climbing && (rise<.55 || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45)))
       contact=null;
   }
   if (pullUp) {
@@ -1732,9 +1734,7 @@ function move(dt) {
     v.x-=inward*nx;
     v.z-=inward*nz;
     if(climbing){
-      const along=(dx*nz-dz*nx)*2.2;
-      v.x=along*nz;
-      v.z=-along*nx;
+      v.x=v.z=0;
       fox.rotation.y=Math.atan2(nx,nz);
     } else fox.rotation.y=Math.atan2(nz,-nx);
     long=false;

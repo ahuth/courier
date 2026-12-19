@@ -30,5 +30,5 @@ Keep all current moves available during traversal playtests until progression be
 
 ## Shared stamina
 
-- [x] Automatically grab a wall and climb while spending stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
+- [x] Grab walls automatically while airborne. Hang still unless forward is held to climb. Both hanging and climbing drain stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
 - [ ] Let players increase maximum stamina through play. Each upgrade allows longer climbs and deeper or longer dives. Latch automatically on airborne wall contact above ground level. No climb button. Decide how to earn upgrades during playtesting.
