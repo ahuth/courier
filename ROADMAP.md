@@ -30,5 +30,5 @@ Keep all current moves available during traversal playtests until progression be
 
 ## Shared stamina
 
-- [x] Let the fox grab a wall and climb while spending stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
-- [ ] Let players increase maximum stamina through play. Each upgrade allows longer climbs and deeper or longer dives. Hold E to climb by default. Decide how to earn upgrades during playtesting.
+- [x] Automatically grab a wall and climb while spending stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
+- [ ] Let players increase maximum stamina through play. Each upgrade allows longer climbs and deeper or longer dives. Latch automatically on airborne wall contact above ground level. No climb button. Decide how to earn upgrades during playtesting.

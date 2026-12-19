@@ -115,7 +115,6 @@
       <div><kbd id="jumpKey"></kbd> Jump ×2</div>
       <div><kbd id="duckKey"></kbd> Crouch</div>
       <div><kbd id="longKeys"></kbd> Long jump</div>
-      <div><kbd id="climbKey"></kbd> Hold to climb</div>
       <div id="look"><kbd>Click</kbd> Mouse look</div>
       <div><kbd id="resetKey"></kbd> Reset</div>
     </footer>
@@ -1395,7 +1394,7 @@ const byId = id => document.getElementById(id);
 const panel = byId("panel"), slider = byId("sensitivity");
 const defaults = {
   Forward:"KeyW", Left:"KeyA", Backward:"KeyS", Right:"KeyD",
-  Jump:"Space", Climb:"KeyE", Crouch:"Shift", Respawn:"KeyR",
+  Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
   "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
 // Preserve controls saved before the rename.
@@ -1404,10 +1403,8 @@ const storageKey = "courier.controls.v1";
 let bindings = {...defaults}, sensitivity = 100, listening = null;
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
-  // Preserve pre-climbing remaps, including a previously reassigned E.
-  if (saved?.bindings && !saved.bindings.Climb)
-    saved.bindings.Climb=["KeyE","KeyF","KeyQ","KeyC","KeyG","KeyV","KeyX","KeyZ","KeyB","KeyT"]
-      .find(code=>!Object.values(saved.bindings).includes(code));
+  // Discard the retired climb binding without changing other remaps.
+  if (saved?.bindings) delete saved.bindings.Climb;
   if (saved && Object.keys(defaults).every(k => typeof saved.bindings[k] === "string")
       && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
     bindings = saved.bindings;
@@ -1439,10 +1436,9 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Hold the climb key against a wall to ascend. Release to slide or jump to kick away. Right-click also jumps.";
+    : "Jump into a wall to climb automatically. Jump again to kick away. Right-click also jumps.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
-  byId("climbKey").textContent = label(bindings.Climb);
   byId("duckKey").textContent = label(bindings.Crouch);
   byId("longKeys").textContent = label(bindings.Crouch)+" + "+label(bindings.Jump);
   byId("resetKey").textContent = label(bindings.Respawn);
@@ -1550,10 +1546,10 @@ document.addEventListener("mousemove", (e) => {
 const down = (k) => Number(keys.has(bindings[k]));
 // Scale horizontal launch and steering together to preserve the long jump arc timing.
 const longJumpRange = 1.5;
+const latchHeight = 1.25;
 function move(dt) {
   yaw += (down("Look left") - down("Look right")) * dt * 2.3;
   const crouch = down("Crouch");
-  const grab = down("Climb") && stamina.current>0;
   const a = down("Right") - down("Left"),
     b = down("Backward") - down("Forward"),
     len = hypot(a, b) || 1;
@@ -1645,12 +1641,18 @@ function move(dt) {
     }
   }
   v.y -= 30 * dt;
-  // A held grab can start from the ground. Only climb a face with a
-  // walkable lip, and keep the launch speed of an upward jump.
+  // Latch only after leaving the ground. Let an ordinary jump or a
+  // reachable second jump clear low walls before taking over.
   const wasClimbing=climbing;
-  climbing=!!(grab && hit?.surface.edges && !kickTime && !pullUp &&
-    heightAt(hit.surface,p.x,p.z)-p.y>.08 && v.y<=3.8);
-  if(wasClimbing && !climbing && hit && !kickTime && !pullUp && v.y<=3.8) v.y=Math.min(0,v.y);
+  climbing=false;
+  if (!ground && hit?.surface.edges && !kickTime && !pullUp && stamina.current>0) {
+    const rise=heightAt(hit.surface,p.x,p.z)-p.y;
+    const apex=Math.max(0,v.y)**2/60;
+    const reachable=rise<=apex+.8 || (jumps===1 && v.y>=-1 && rise<=apex+2.45);
+    const below=Math.max(floor(p.x,p.z,.17,p.y+2),canopyHeight(p.x,p.z,p.y));
+    climbing=wasClimbing || (!reachable && p.y-below>=latchHeight && v.y<=3.8);
+  }
+  if(wasClimbing && !climbing && !kickTime && !pullUp && v.y<=3.8) v.y=Math.min(0,v.y);
   if(climbing){
     ground=false;
     grace=0;
