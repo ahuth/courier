@@ -90,10 +90,37 @@
         transform-origin:left }
       #energy.low i { background:#ffb15a }
       body:has(dialog[open]) #energy { display:none }
+      #mapButton {position:fixed;right:18px;top:65px;background:#17373aec;border-radius:24px}
+      #mapButton.fresh::after {content:"";position:absolute;right:0;top:0;width:10px;height:10px;border-radius:50%;background:#ffbf49;border:2px solid #28483c}
+      #discovery {position:fixed;left:50%;top:7%;transform:translateX(-50%);background:#18393be8;
+        padding:10px 22px;color:#fff2cc;border-radius:40px;pointer-events:none;animation:inkIn .3s}
+      @keyframes inkIn {from {opacity:0}}
+      .reading :is(#settings,#mapButton,footer,#energy){display:none}
+      #atlas:not([hidden]){position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
+        flex-direction:column;background:#102422cc;backdrop-filter:blur(8px);animation:inkIn .28s}
+      #folio{position:relative;width:min(94vw,calc((100dvh - 92px)*1.263));aspect-ratio:1200/950;
+        filter:drop-shadow(0 12px 24px #0a110fb3);animation:openPaper .44s ease-out}
+      #folio canvas{width:100%;height:100%;position:absolute;inset:0;cursor:default;
+        clip-path:polygon(0 1%,24% 0,25% .4%,47% 0,50% .55%,75% 0,99.8% .5%,99.5% 24%,100% 50%,99.6% 78%,100% 99%,77% 100%,75% 99.6%,51% 100%,25% 99.4%,.5% 100%,0 52%,.4% 48%)}
+      #folio canvas[hidden]{display:none}
+      #oldSheet{animation:drawInk 1.35s .35s both}
+      @keyframes drawInk {from{mask-image:linear-gradient(#000,#000);mask-size:100% 100%;mask-repeat:no-repeat;mask-position:bottom}
+        to{mask-image:linear-gradient(#000,#000);mask-size:100% 0%;mask-repeat:no-repeat;mask-position:bottom}}
+      @keyframes openPaper {from{transform:perspective(900px) rotateX(40deg) scale(.32,.6);opacity:.45}}
+      #beneath{display:flex;gap:20px;align-items:center;justify-content:center;margin-top:12px;max-width:94vw}
+      #mapTip{opacity:1;font:italic 16px Georgia;color:#fff2cc}
+      #foldMap{white-space:nowrap;border-radius:24px}
+      @media(prefers-reduced-motion:reduce){#folio,#atlas,#oldSheet{animation:none}#oldSheet{display:none}}
     </style>
   </head>
   <body>
     <button id="settings"><kbd>P</kbd> Settings</button>
+    <button id="mapButton"><kbd id="mapKey">M</kbd> Map</button>
+    <div id="discovery" role="status" hidden></div>
+    <section id="atlas" role="dialog" aria-modal="true" aria-label="Field map" hidden>
+      <div id="folio"><canvas id="chart" width="1200" height="950"></canvas><canvas id="oldSheet" aria-hidden="true" width="1200" height="950"></canvas></div>
+      <div id="beneath"><span id="mapTip"></span><button id="foldMap"><kbd id="closeKey">M</kbd> Fold map</button></div>
+    </section>
     <dialog id="panel" aria-labelledby="title">
       <h1 id="title">Amberwind Isle</h1>
       <h2>Controls</h2>
@@ -1547,6 +1574,62 @@ for(let i=0;i<16;i++){
 
 const overheads=platforms.filter(o=>o.bottom!==undefined);
 
+// Overlooks and discoveries are independent. Coordinates are world X/Z;
+// the elevation check distinguishes rooftops, tunnels and paths below them.
+const overlooks=[
+  ["meadow","Millfields", 11,0,8.8, 0,2],
+  ["quay","South Quay",9.2,34.7,7.77, 1,32],
+  ["wood","Amberwood",-35,31.5,10.7, -36,29],
+  ["shrine","Cedar Court",-36,-2,11.8, -38,-8],
+  ["mount","West Spire",-28,-32,35.2, -12,-30],
+  ["lake","Mirrorwater",-22,-74,14.5, -25,-64],
+  ["heath","Windward Highlands",55,-52,19, 36,-48],
+  ["coast","Shell Coast",60,-16,15, 53,4]
+];
+const places=[
+  // id, inscription, x, z, feet height, radius, illustration
+  ["mill","Old Windmill",1,-19,6,5,"mill"],
+  ["market","South Quay",0,28,0,6,"village"],
+  ["bell","Harbour Bell",10.6,33.4,7.93,3,"bell"],
+  ["pier","Fisher’s Pier",1,49,0,3,"boat"],
+  ["maples","Amberwood",-31,28,2,6,"tree"],
+  ["timber","Log crossing",-37,32,2.32,2,"log"],
+  ["columns","Cedar Court",-41,-7,2,5,"ruins"],
+  ["peak","West Spire",-28,-32,35.2,3,"peak"],
+  ["saddle","Snowcap",-9,-31,31.2,3.4,"peak"],
+  ["pool","Mirrorwater",-32,-64,2,9,"lake"],
+  ["falls","Twin Falls",-31,-72,2,6,"falls"],
+  ["gorge","Windward Gap",33,-56,14.8,4,"flag"],
+  ["beacon","East Light",62,-19,15,6,"light"],
+  ["beach","Shell Beach",48,34,-2.85,7,"shell"],
+  ["veil","Behind the falls",0,-45,6,2.6,"note"],
+  ["ring","A fairy ring!",-52,32,4.2,2.7,"note"],
+  ["cove","Hidden cove",64,6,-2.85,3.5,"note"]
+];
+const passages=[
+  // Record crossings in either direction. A glimpse of an entrance is
+  // enough to mark it, but only a full traversal earns the dotted line.
+  ["ice","Ice pass",[-21.6,-28],[-21.6,-37],18.1,2.4],
+  ["shell","Tide passage",[56,24],[56,8],-2.85,3.2],
+  ["blue","Blue grotto",[62,5],[62,-8],-2.85,3],
+  ["westDive","Under the roots",[-42,-65],[-34,-65],-5,1.9],
+  ["eastDive","Crystal swim",[-29,-65],[-21,-65],-5,1.9],
+  ["hollow","Hollow trunk",[-45,32],[-49,32],1.6,1.55]
+];
+const sights=[];
+for(const [id,,x,z,y] of overlooks){
+  const marker=new T.Group();
+  marker.position.set(x,y,z);
+  scene.add(marker);
+  cyl(0,.56,0,.065,.11,1.12,0x67492f,8,marker);
+  cyl(0,1.12,0,.23,.12,.14,0xe19228,8,marker);
+  const ring=mesh(new T.TorusGeometry(.32,.053,6,20),0xffbb3b,0,1.52,0,marker);
+  ring.material.emissive.setHex(0x8b460b);
+  box(0,1.52,0,.038,.78,.038,0xffe196,marker);
+  box(0,1.52,0,.79,.038,.038,0xffe196,marker);
+  sights.push(marker);
+}
+
 // Batch stationary geometry by material.
 const batches = new Map();
 world.updateMatrixWorld();
@@ -1826,7 +1909,7 @@ const byId = id => document.getElementById(id);
 const panel = byId("panel"), slider = byId("sensitivity");
 const defaults = {
   Forward:"KeyW", Left:"KeyA", Backward:"KeyS", Right:"KeyD",
-  Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
+  Map:"KeyM", Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
   "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
 // Preserve controls saved before the rename.
@@ -1837,6 +1920,9 @@ try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   // Discard the retired climb binding without changing other remaps.
   if (saved?.bindings) delete saved.bindings.Climb;
+  if(saved?.bindings && !saved.bindings.Map)
+    saved.bindings.Map=["KeyM","KeyN","KeyB","KeyG","KeyH","KeyT","KeyJ","KeyK","KeyL","KeyU"]
+      .find(code=>!Object.values(saved.bindings).includes(code));
   if (saved && Object.keys(defaults).every(k => typeof saved.bindings[k] === "string")
       && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
     bindings = saved.bindings;
@@ -1871,6 +1957,7 @@ function refresh() {
     : "Hold forward on walls to climb. In water, hold crouch to dive and release to rise. Jump at the surface to exit.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
+  byId("mapKey").textContent=label(bindings.Map);
   byId("duckKey").textContent = label(bindings.Crouch);
   byId("longKeys").textContent = label(bindings.Crouch)+" + "+label(bindings.Jump);
   byId("resetKey").textContent = label(bindings.Respawn);
@@ -1923,6 +2010,15 @@ onkeydown = (e) => {
     return;
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if(reading){
+    if(!e.repeat && (code===bindings.Map || code==="Escape")){e.preventDefault();closeMap()}
+    return;
+  }
+  if(!panel.open && code===bindings.Map){
+    e.preventDefault();
+    if(!e.repeat)openMap();
+    return;
+  }
   if (code === "KeyP") {
     if (!e.repeat) panel.open ? panel.close() : settings();
     return;
@@ -1945,7 +2041,7 @@ function clearInput() {
 onblur = clearInput;
 canvas.oncontextmenu = e => e.preventDefault();
 canvas.onmousedown = e => {
-  if (e.button === 2 && !panel.open) {
+  if (e.button === 2 && !panel.open && !reading) {
     e.preventDefault();
     jump();
   }
@@ -1954,6 +2050,7 @@ function dragFallback() {
   lookHint.innerHTML = "<kbd>Drag</kbd> Look";
 }
 canvas.onclick = async () => {
+  if (reading){closeMap();return}
   if (locked()) return;
   try {
     await canvas.requestPointerLock();
@@ -1970,7 +2067,7 @@ document.addEventListener("pointerlockchange", () => {
     : "<kbd>Click</kbd> Mouse look";
 });
 document.addEventListener("mousemove", (e) => {
-  if (panel.open || (!locked() && !(e.buttons & 1))) return;
+  if (reading || panel.open || (!locked() && !(e.buttons & 1))) return;
   const radiansPerPixel = 0.0038 * sensitivity / 100;
   yaw -= e.movementX * radiansPerPixel;
   pitch = T.MathUtils.clamp(pitch + e.movementY * radiansPerPixel, -0.16, 1.18);
@@ -2215,10 +2312,419 @@ function move(dt) {
   shadow.position.set(p.x, (onLeaves ? leaves : floor(p.x,p.z,0,p.y+2)) + .05, p.z);
   target.lerp(p, 1 - Math.exp(-dt * 14));
 }
+// Progress belongs to this browser. Keep a separate record of ink the
+// player has seen so discoveries survive a reload before opening the map.
+const journalKey="amberwind.journal.v1";
+const known=new Set(),inked=new Set();
+try {
+  const saved=JSON.parse(localStorage.getItem(journalKey));
+  if(Array.isArray(saved?.known))saved.known.forEach(k=>known.add(k));
+  if(Array.isArray(saved?.inked))saved.inked.forEach(k=>inked.add(k));
+} catch {}
+function saveJournal(){
+  try{localStorage.setItem(journalKey,JSON.stringify({known:[...known],inked:[...inked]}))}
+  catch{byId("mapTip").textContent="Map saved for this session only";}
+}
+const crossing=new Map();
+let noticeTimer;
+function discover(id,text){
+  if(known.has(id))return;
+  known.add(id);
+  saveJournal();
+  byId("mapButton").classList.add("fresh");
+  const notice=byId("discovery");
+  notice.textContent=text+"  ·  "+label(bindings.Map)+" to view";
+  notice.hidden=false;
+  clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(()=>notice.hidden=true,3300);
+}
+function survey(){
+  for(const [id,name,x,z,y,r,icon] of places){
+    if(known.has("site:"+id) || hypot(p.x-x,p.z-z)>r)continue;
+    if(Math.abs(p.y-y)<(icon==="lake"?2.4:1.65) && (ground||swimming))
+      discover("site:"+id,name+" sketched");
+  }
+  for(const [id,name,x,z,y] of overlooks){
+    if(ground && Math.abs(p.y-y)<.74 && hypot(p.x-x,p.z-z)<2.25)
+      discover(id,name+" surveyed");
+  }
+  for(const [id,name,a,b,y,r] of passages){
+    if(known.has("trail:"+id))continue;
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=hypot(dx,dz);
+    const u=p.x-a[0],v=p.z-a[1],along=(u*dx+v*dz)/len;
+    if(Math.abs(p.y-y)>(id.endsWith("Dive")?2:1.65) ||
+       Math.abs(u*dz-v*dx)>r*len || along< -r || along>len+r){
+      crossing.delete(id);continue;
+    }
+    const end=along<.75?0:along>len-.75?1:null;
+    if(end===null)continue;
+    discover("mouth:"+id+end,"Passage found");
+    if(crossing.has(id)&&crossing.get(id)!==end)
+      discover("trail:"+id,name+" traced");
+    crossing.set(id,end);
+  }
+}
+
+// Field map. Sample the same footprints used by movement, so the shoreline,
+// lakes, cliffs and islets stay aligned with the playable world.
+const sheet=byId("chart"), pen=sheet.getContext("2d");
+const X=x=>552+x*6.1, Y=z=>552+z*6.1;
+const mapInk="#513925",russet="#9c462c",blue="#377675",ochre="#bd8037";
+const handwriting='"Bradley Hand","Segoe Print","Comic Sans MS",cursive';
+function mapStroke(path,fill=null,color=mapInk,width=1.8){
+  const line=new Path2D(path);
+  if(fill){pen.fillStyle=fill;pen.fill(line)}
+  if(color){pen.strokeStyle=color;pen.lineWidth=width;pen.stroke(line)}
+}
+function words(text,x,y,font,color=mapInk,align="center",outline=0){
+  pen.textAlign=align;pen.fillStyle=color;pen.font=font;
+  if(outline){pen.lineWidth=outline;pen.strokeStyle="#f6e5baff";pen.strokeText(text,x,y)}
+  pen.fillText(text,x,y);
+}
+function local(x,y,scale,draw){
+  pen.save();pen.translate(x,y);pen.scale(scale,scale);draw();pen.restore();
+}
+function symbol(kind){
+  const white="#fff0c7",red="#bd5636",green="#789367";
+  switch(kind){
+    case "peak":
+      mapStroke("M-32 4L-15-20 -9-14 2-41 14-20 19-23 33 4Z","#a09c88");
+      mapStroke("M-11-11L2-41 14-20 8-24 6-15 0-22 -4-14Z",white);
+      mapStroke("M2-20L15 2 M8-17L20 2 M-15-15L-9 0 M19-17L26 0");
+      break;
+    case "tree":
+      mapStroke("M-7 4L-4-15 -16-29 -1-20 13-33 4-16 6 4Z","#95613b");
+      mapStroke("M-12-15Q-32-17-20-33Q-24-48-7-46Q4-61 14-43Q32-42 22-28Q30-11 6-14Q-2-7-12-15Z","#d88534");
+      mapStroke("M-19-32Q-16-40-8-36M0-43Q10-48 14-37M3-20Q10-17 15-24",null,white);
+      break;
+    case "pine":
+      mapStroke("M0 2V-9 M-12-5L-5-15 -9-15 0-32 9-15 5-15 12-5Z",green);
+      break;
+    case "mill":
+      mapStroke("M-15 4L-10-30H10L15 4Z",white);
+      mapStroke("M-16-27L0-43 16-27Z",red);
+      mapStroke("M-4 4V-6Q0-12 4-6V4",mapInk);
+      local(0,-24,1,()=>{pen.rotate(.51);for(let i=0;i<4;i++){
+        mapStroke("M0 0V-30H7V-11H0",white);pen.rotate(Math.PI/2);
+      }});
+      break;
+    case "light":
+      mapStroke("M-11 4L-7-35H7L11 4Z M-8-37V-49H8V-37Z",white);
+      mapStroke("M-10-7L-9-17H9L10-7Z M-8-26V-34H8V-26Z M-12-49L0-59 12-49Z",red);
+      mapStroke("M-13-36H13M0-49V-37M-4 4V-3H4V4");
+      mapStroke("M-14-44L-29-48 M14-44L29-48 M15-40H25 M-15-40H-25",null,ochre,2.5);
+      break;
+    case "village":case "bell":
+      for(const [x,y] of kind==="bell"?[[0,0]]:[[-16,0],[14,-6],[1,5]]){
+        local(x,y,1,()=>{
+          mapStroke("M-10 0V-18H10V0Z",white);
+          mapStroke("M-14-17L0-30 14-17Z",red);
+          if(kind==="bell")mapStroke("M-6-6L-4-13Q0-18 4-13L6-6Z M0-6V-3",ochre);
+          else mapStroke("M-3 0V-9H3V0 M6-12V-9",mapInk);
+        });
+      }
+      break;
+    case "boat":
+      mapStroke("M-20-7H20L12 2H-12Z",red);
+      mapStroke("M0-7V-38L-16-11H0 M4-30L16-12H4Z",white);
+      mapStroke("M-25 6Q-18 1-11 6T3 6T17 6T31 6",null,blue);
+      break;
+    case "ruins":
+      mapStroke("M-21 2V-28H-11V2 M8 2V-28H18V2 M-25-28V-35H22V-28Z M-5 2V-13L3-16V2","#b7ae86");
+      mapStroke("M-17-24V-6M13-24V-6M-25 2H23");break;
+    case "falls":case "lake":
+      if(kind==="falls")mapStroke("M-14-3Q-9-12-12-27H12Q8-13 16-3 M-5-24V-8 M3-25L5-7","#88b9b0",blue);
+      mapStroke("M-22 0Q-15-6-8 0T6 0T20 0 M-16 7Q-10 2-4 7T8 7T20 7",null,blue,2.8);break;
+    case "flag":
+      mapStroke("M0 4V-36L25-30 0-19",red);mapStroke("M-10 3L-3-4 6-3 14 3Z","#a39274");break;
+    case "log":
+      mapStroke("M-20-5L17-17Q25-12 21-6L-16 5Z","#b37b43");
+      mapStroke("M-20-5Q-10-7-12 2Q-19 10-20-5Z",white);break;
+    case "shell":
+      mapStroke("M0 3Q-33-14-13-22Q-6-31 0-25Q11-32 15-21Q30-14 0 3Z","#efa873");
+      mapStroke("M0 3L-13-21 M0 3V-25 M0 3L14-20");break;
+    case "note":
+      mapStroke("M-9 2L7-13M-7-13L9 2",null,russet,3.3);break;
+  }
+}
+const chartWidth=600,chartHeight=475;
+let geography;
+function sampleIsland(){
+  const cells=[];
+  for(let j=0;j<chartHeight;j++)for(let i=0;i<chartWidth;i++){
+    const x=(i*2-552)/6.1,z=(j*2-552)/6.1;
+    if(x< -62||x>78||z< -84||z>54)continue;
+    const h=floor(x,z);
+    const water=inLake(x,z)&&h<lakeY;
+    if(h< -4&&!water)continue;
+    let nearest=Infinity,region;
+    for(const [id,,,,,u,v] of overlooks){
+      const d=(x-u)**2+(z-v)**2;
+      if(d<nearest){nearest=d;region=id}
+    }
+    if(inLake(x,z))region="lake";
+    if(x>42&&z> -26)region="coast";
+    if(z>20&&x> -23&&x<23)region="quay";
+    cells[j*chartWidth+i]={h,water,region};
+  }
+  return cells;
+}
+function makePaper(){
+  const paper=document.createElement("canvas");
+  paper.width=1200;paper.height=950;
+  const c=paper.getContext("2d"), pixels=c.createImageData(1200,950);
+  let seed=135;
+  for(let y=0;y<950;y++)for(let x=0;x<1200;x++){
+    seed=seed*16807%2147483647;
+    const i=(y*1200+x)*4,d=Math.min(x,1199-x,y,949-y);
+    const stain=3*sin(x/69+y/33)+2*cos(y/19-x/37)+2*sin(x/13)*cos(y/9);
+    const shade=(seed/2147483647-.5)*16+stain-40*Math.exp(-d/18);
+    pixels.data.set([245+shade,226+shade,181+shade,255],i);
+  }
+  c.putImageData(pixels,0,0);
+  return paper;
+}
+let paper;
+function drawTerrain(found){
+  geography??=sampleIsland();
+  const raster=document.createElement("canvas");
+  raster.width=chartWidth;raster.height=chartHeight;
+  const c=raster.getContext("2d"), data=c.createImageData(chartWidth,chartHeight);
+  const colors={wood:[218,142,62],quay:[222,172,111],meadow:[165,186,102],
+    lake:[115,166,140],mount:[150,145,143],heath:[201,177,84],coast:[158,183,108],shrine:[118,156,98]};
+  for(let i=0;i<geography.length;i++){
+    const cell=geography[i],j=i*4;
+    if(!cell)continue;
+    const {h,region,water}=cell;
+    const adjacent=[geography[i-1],geography[i+1],geography[i-chartWidth],geography[i+chartWidth]];
+    const edge=adjacent.some(a=>!a);
+    if(edge){data.data.set([83,69,45,243],j);continue}
+    if(!found.has(region))continue;
+    const color=water?[85,163,175]:h>22?[242,240,218]:h<0?[235,190,115]:colors[region];
+    const line=adjacent.some(a=>a.water!==water||Math.floor(a.h/4)!==Math.floor(h/4));
+    const shade=sin(i*i*.23)*9+cos(i/67)*4+Math.min(12,h)*1.5;
+    data.data.set(line?[93,77,53,120]:[color[0]+shade,color[1]+shade,color[2]+shade,185],j);
+  }
+  c.putImageData(data,0,0);
+  pen.drawImage(raster,0,0,1200,950);
+  // Secondary coastline, cut from the same silhouette.
+  pen.save();pen.globalAlpha=.29;
+  pen.globalCompositeOperation="multiply";
+  for(let j=0;j<chartHeight;j+=2)for(let i=0;i<chartWidth;i+=2){
+    const idx=j*chartWidth+i;
+    if(geography[idx])continue;
+    if([idx+5,idx-5,idx+3000,idx-3000].some(k=>geography[k])){
+      pen.fillStyle=blue;pen.fillRect(i*2,j*2,2,1.5);
+    }
+  }
+  pen.restore();
+}
+function drawChart(found){
+  paper??=makePaper();
+  pen.lineCap=pen.lineJoin="round";
+  pen.drawImage(paper,0,0);
+  drawTerrain(found);
+  // Small engraved washes of sea and wind.
+  for(const [x,y] of [[108,313],[85,636],[226,878],[836,818],[1090,265],[997,184],[1093,674],[128,238],[1051,688],[341,825]]){
+    local(x,y,1,()=>{pen.globalAlpha=.55;symbol("lake")});
+  }
+  for(const [x,z,kind,s] of [
+    [-46,35,"tree",.57],[-31,35,"tree",.5],[-48,23,"tree",.67],[-28,24,"tree",.62],
+    [-39,20,"tree",.72],[-44,27,"tree",.42],[-36,38,"tree",.45],[-24,30,"tree",.37],
+    [-46,-13,"pine",.95],[-48,-16,"pine",.78],[-36,-18,"pine",.85],[-32,-12,"pine",.8],
+    [-27,-7,"pine",.9],[-18,6,"pine",.85],[-10,12,"tree",.61],[12,13,"pine",1],
+    [18,9,"pine",.71],[23,-4,"pine",.8],[26,-9,"pine",.63],
+    [-45,-64,"pine",.9],[-40,-71,"pine",.8],[-21,-72,"pine",.8],[-22,-69,"pine",.8],
+    [-18,-36,"peak",.78],[-21,-27,"peak",.64],[-3,-37,"peak",.8],[6,-41,"peak",.52],
+    [15,-36,"peak",.55],[55,-51,"peak",.54],[45,-56,"peak",.6],[25,-58,"peak",.47]
+  ]){
+    const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
+    if(cell && found.has(cell.region))local(X(x),Y(z),s,()=>symbol(kind));
+  }
+  if(found.has("wood"))mapStroke("M327 688 C350 728 294 744 330 809",null,blue,4);
+  if(found.has("quay")){
+    mapStroke("M551 652L553 728 563 793 M459 725L631 723",null,"#aa7248",3);
+    for(const x of [-14,-7,7,15])local(X(x),Y(25),.46,()=>symbol("village"));
+  }
+  for(const [id,name,a,b] of passages){
+    const complete=found.has("trail:"+id);
+    if(complete){
+      pen.setLineDash([4,6]);
+      mapStroke("M"+X(a[0])+" "+Y(a[1])+"L"+X(b[0])+" "+Y(b[1]),null,russet,3);
+      pen.setLineDash([]);
+    }
+    for(const [i,[x,z]] of [a,b].entries())if(found.has("mouth:"+id+i))
+      local(X(x),Y(z),1,()=>mapStroke("M-6 3Q-5-12 0-9Q6-8 6 3Z",russet,"#ffecc3",1.5));
+  }
+  const offsets={
+    mill:[4,24],market:[-52,-36],bell:[62,10],pier:[0,27],maples:[-6,-42],
+    timber:[-3,54],columns:[-45,24],peak:[-42,-52],saddle:[6,24],
+    pool:[-76,28],falls:[38,-29],gorge:[5,26],beacon:[13,26],beach:[10,28],
+    veil:[57,-4],ring:[-80,25],cove:[71,41]
+  };
+  for(const [id,name,x,z, , ,kind] of places){
+    if(!found.has("site:"+id))continue;
+    const [u,v]=offsets[id];
+    local(X(x),Y(z),kind==="note" ? .9 : .96,()=>symbol(kind));
+    words(name,X(x)+u,Y(z)+v,"bold 20px "+handwriting,kind==="note"?russet:mapInk,"center",4);
+  }
+  for(const [id,name,x,z] of overlooks){
+    if(!found.has(id))continue;
+    local(X(x),Y(z),.66,()=>mapStroke("M0-10L3-3 10 0 3 3 0 10 -3 3 -10 0 -3-3Z","#e4a839",mapInk));
+  }
+  for(const [id,name,x,y] of [["heath","Windward Highlands",813,112],["coast","Shell Coast",817,622],["meadow","Millfields",556,597]]){
+    if(found.has(id))words(name,x,y,"italic bold 25px Georgia",mapInk,"center",4);
+  }
+  // Cartouche, compass and the fox's notes stay in the margins.
+  pen.strokeStyle="#987648";pen.lineWidth=2;pen.strokeRect(19,19,1162,912);
+  pen.lineWidth=.8;pen.strokeRect(25,25,1150,900);
+  for(const [x,y,a] of [[25,25,0],[1175,25,1],[1175,925,2],[25,925,3]])
+    local(x,y,1,()=>{pen.rotate(a*Math.PI/2);mapStroke("M0 42L14 14 42 0 M0 14Q25 27 14 0",null,mapInk,1.6)});
+  words("Amberwind",129,94,"italic bold 32px Georgia");
+  words("I S L E",129,129,"bold 22px Georgia");
+  mapStroke("M49 120H78 M180 120H209 M64 147Q129 157 194 147",null,russet,1.6);
+  local(1069,827,1,()=>{
+    pen.strokeStyle=mapInk;
+    for(const r of [50,55]){pen.beginPath();pen.arc(0,0,r,0,Math.PI*2);pen.stroke()}
+    for(let i=0;i<8;i++){
+      const length=i%2?39:68;
+      mapStroke("M-9 0L0 "+(-length)+"L9 0Z","#f6e8bf",mapInk,1);
+      mapStroke("M0 0L0 "+(-length)+"L9 0Z",i===0?russet:mapInk,mapInk,1);
+      pen.rotate(Math.PI/4);
+    }
+    words("N",0,-75,"bold 21px Georgia",russet);
+    words("S",0,86,"16px Georgia");words("E",81,5,"16px Georgia");words("W",-81,5,"16px Georgia");
+  });
+  const notes=[...found].filter(k=>k.startsWith("trail:")).map(k=>passages.find(a=>"trail:"+a[0]===k)).filter(Boolean);
+  if(notes.length){
+    words("Shortcuts",52,374,"italic bold 25px Georgia",russet,"left");
+    mapStroke("M50 382Q104 379 160 384",null,russet,1.2);
+    notes.forEach(([id,name,a,b],i)=>{
+      words((i+1)+". "+name,52,414+i*29,"18px "+handwriting,mapInk,"left");
+      words(String(i+1),X((a[0]+b[0])/2)+14,Y((a[1]+b[1])/2)+3,"bold 17px Georgia",russet,"center",3);
+    });
+  }
+  local(87,830,1,()=>{
+    pen.rotate(-.16);
+    mapStroke("M-30 0L-34-34 -10-19 10-19 34-34 30 0 0 31Z","#bc5d31");
+    mapStroke("M-30 0L-9 4 0 17 10 4 30 0 0 31Z","#f4ddb0");
+    mapStroke("M-6 18H6L0 24Z",mapInk);mapStroke("M-15-4L-11-1M15-4L11-1",null,mapInk,3);
+  });
+  words("From my satchel",53,895,"italic 19px Georgia",russet,"left");
+  for(const x of [300,600,900]){
+    const fold=pen.createLinearGradient(x-14,0,x+16,0);
+    fold.addColorStop(0,"#63451b00");fold.addColorStop(.47,"#63451b1a");fold.addColorStop(.5,"#fffde469");fold.addColorStop(1,"#fffde400");
+    pen.fillStyle=fold;pen.fillRect(x-14,0,30,950);
+  }
+  const fold=pen.createLinearGradient(0,456,0,491);
+  fold.addColorStop(0,"#57301700");fold.addColorStop(.48,"#5730171a");fold.addColorStop(.51,"#fffde455");fold.addColorStop(1,"#fffde400");
+  pen.fillStyle=fold;pen.fillRect(0,456,1200,35);
+}
+
+// A physical, hinged scrap comes out of the satchel before the flat view.
+const scrap=new T.Group();
+fox.add(scrap);
+const folds=[];
+const print=new T.CanvasTexture(sheet);
+print.colorSpace=T.SRGBColorSpace;
+for(const side of [-1,1]){
+  const page=box(side*.19,0,0,.38,.48,.018,0xffe4a5,scrap);
+  const pagePrint=print.clone();
+  pagePrint.repeat.x=.5;
+  pagePrint.offset.x=side<0?0:.5;
+  page.material=new T.MeshBasicMaterial({map:pagePrint});
+  folds.push(page);
+}
+scrap.visible=false;
+const atlas=byId("atlas"),oldSheet=byId("oldSheet");
+const mapButton=byId("mapButton");
+let reading=false,openTime=0,unfolded=false,viewBefore;
+if([...known].some(id=>!inked.has(id)))mapButton.classList.add("fresh");
+function openMap(){
+  if(reading||panel.open)return;
+  reading=true;
+  clearInput();
+  byId("discovery").hidden=true;
+  document.body.classList.add("reading");
+  viewBefore={arm:arms[1].rotation.clone(),position:arms[1].position.clone(),
+    camera:camera.position.clone(),rotation:camera.quaternion.clone()};
+  const changed=[...known].some(id=>!inked.has(id));
+  if(changed){
+    drawChart(inked);
+    oldSheet.getContext("2d").drawImage(sheet,0,0);
+  }
+  oldSheet.hidden=!changed;
+  drawChart(known);
+  for(const page of folds)page.material.map.needsUpdate=true;
+  sheet.setAttribute("aria-label","Amberwind Isle. "+[
+    ...overlooks.filter(([id])=>known.has(id)).map(o=>o[1]+" surveyed"),
+    ...places.filter(([id])=>known.has("site:"+id)).map(o=>o[1]),
+    ...passages.filter(([id])=>known.has("trail:"+id)).map(o=>o[1])
+  ].join(". "));
+  mapButton.classList.remove("fresh");
+  byId("closeKey").textContent=label(bindings.Map);
+  byId("mapTip").textContent=known.size
+    ? "Visit landmarks to sketch them. Cross passages to trace shortcuts."
+    : "Look for brass sights on high ground to sketch the land below.";
+  openTime=performance.now();
+  unfolded=false;
+}
+function readMap(now){
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const t=reduced?1:T.MathUtils.smoothstep(now-openTime,0,690);
+  if(!unfolded){
+    const lift=T.MathUtils.smoothstep(t,.24,1);
+    const reach=sin(t*pi);
+    const turn=fox.rotation.y+1.22-yaw;
+    const angle=yaw+Math.atan2(sin(turn),cos(turn))*t;
+    arms[1].rotation.x=1.89*reach-1.2*lift;
+    arms[1].position.set(.36+.17*sin(pi*lift),.84+.23*lift,.34-.78*lift);
+    scrap.visible=t>.22;
+    scrap.position.set(.31+.29*sin(pi*lift),.92+.24*lift,.47-1.12*lift);
+    scrap.rotation.set(-.38*lift,pi*lift,.19-.24*lift);
+    for(let i=0;i<2;i++){
+      const sign=i?1:-1,a=(1-lift)*1.36;
+      folds[i].rotation.y=-sign*a;
+      folds[i].position.set(sign*.19*cos(a),0,.19*sin(a));
+    }
+    const focus=p.clone().add(new T.Vector3(0,1,0));
+    const range=T.MathUtils.lerp(7.6*cos(pitch),2.25,t);
+    camera.position.set(focus.x+range*sin(angle),T.MathUtils.lerp(viewBefore.camera.y,focus.y+.89,t),focus.z+range*cos(angle));
+    camera.lookAt(focus);
+    camera.quaternion.slerp(viewBefore.rotation,1-t);
+    renderer.render(scene,camera);
+    if(t>=1){
+      unfolded=true;
+      atlas.hidden=false;
+      byId("foldMap").focus({preventScroll:true});
+      known.forEach(k=>inked.add(k));
+      saveJournal();
+    }
+  }
+}
+function closeMap(){
+  if(!reading)return;
+  reading=false;
+  atlas.hidden=true;
+  document.body.classList.remove("reading");
+  scrap.visible=false;
+  arms[1].rotation.copy(viewBefore.arm);
+  arms[1].position.copy(viewBefore.position);
+  camera.position.copy(viewBefore.camera);
+  camera.quaternion.copy(viewBefore.rotation);
+  if(!unfolded && [...known].some(id=>!inked.has(id)))mapButton.classList.add("fresh");
+  byId("foldMap").blur();
+  clearInput();
+}
+mapButton.onclick=openMap;
+byId("foldMap").onclick=closeMap;
+atlas.onclick=e=>{if(e.target===atlas)closeMap()};
+
 const sight = new T.Raycaster();
 let last = performance.now(),
   lag = 0;
 function frame(now) {
+  if(reading){last=now;readMap(now);requestAnimationFrame(frame);return}
   if (panel.open) { last = now; requestAnimationFrame(frame); return; }
   const elapsed = Math.min((now - last) / 1000, 0.08);
   animateForest(elapsed);
@@ -2229,6 +2735,8 @@ function frame(now) {
     brushPines(1 / 120);
     lag -= 1 / 120;
   }
+  survey();
+  for(const marker of sights)marker.rotation.y=yaw;
   animateWater(elapsed);
   showStamina();
   lightCaves();
