@@ -202,18 +202,18 @@ const sky = new T.Mesh(
 scene.add(sky);
 scene.add(new T.HemisphereLight(0xfff9ed, 0xd4c2ee, 1.65));
 const sun = new T.DirectionalLight(0xffebbf, 2.1);
-sun.position.set(-35, 54, 22);
+sun.position.set(-49, 76, 31);
 scene.add(sun);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, {
-  left: -46,
-  right: 46,
-  top: 46,
-  bottom: -46,
-  far: 140,
+  left: -76,
+  right: 76,
+  top: 76,
+  bottom: -76,
+  far: 180,
 });
 sun.shadow.normalBias = 0.035;
 sun.shadow.bias = -0.00025;
@@ -257,7 +257,7 @@ for (let i = 0; i < 420; i++)
   );
 for (let i = 0; i < 34; i++) {
   const a = i * 2.4,
-    r = 65 + rand() * 45,
+    r = 93 + rand() * 32,
     x = r * sin(a),
     z = r * cos(a),
     h = 6 + rand() * 26;
@@ -276,62 +276,125 @@ for (let i = 0; i < 34; i++) {
 const platforms = [],
   walls = [],
   gems = [];
-function land(x, z, y, r, color = 0x91c953) {
-  platforms.push({ x, z, y, r });
-  cyl(x, (y - 6) / 2 - 0.25, z, r * 0.98, r * 0.87, y + 5.5, 0x886558, 32);
-  cyl(x, y - 0.55, z, r * 0.99, r, 0.45, 0xc48b61, 32);
-  cyl(x, y - 0.22, z, r, r * 0.99, 0.44, color, 32);
-  for (let i = 0; i < r * 2; i++) {
-    const a = rand() * pi * 2,
-      s = 0.25 + rand() * 0.65;
-    ball(
-      x + sin(a) * (r - 0.28),
-      y - 1.2 - rand() * 2,
-      z + cos(a) * (r - 0.28),
-      s,
-      1.2,
-      s,
-      0xa47863,
-    );
+// Each outcrop is a convex footprint shared by the cliff mesh and collision.
+// Adjacent terraces overlap to form headlands, narrow gullies and hidden bays.
+function land(x,z,y,r,depth=r,angle=0) {
+  const n=9, points=[], edges=[];
+  const phase=rand()*2*pi;
+  for(let i=0;i<n;i++){
+    const a=phase+(i+rand()*.52)*2*pi/n;
+    const u=r*sin(a), v=depth*cos(a);
+    points.push([u*cos(angle)-v*sin(angle),u*sin(angle)+v*cos(angle)]);
+  }
+  for(let i=0;i<n;i++){
+    const [u,v]=points[i], [a,b]=points[(i+1)%n];
+    const length=hypot(b-v,a-u), nx=(v-b)/length, nz=(a-u)/length;
+    edges.push({nx,nz,limit:u*nx+v*nz});
+  }
+  const reach=Math.max(r,depth);
+  platforms.push({x,z,y,r:reach,edges,area:r*depth});
+  const north=z < -34, west=x < -27;
+  const rock=north?0x635e74:west?0x6c6863:0x916958;
+  const turf=north?0x68af76:west?0x78b959:y>9?0xb5cc58:0x91c953;
+  // Break the exposed walls into slanted faces and an uneven root layer.
+  const root=points.map(()=>.38+rand()*.78);
+  function layer(top,bottom,scale,base,c){
+    const g=new T.CylinderGeometry(1,1,1,n);
+    const pos=g.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const high=pos.getY(i)>0, a=pos.getX(i), b=pos.getZ(i);
+      const j=(Math.round(Math.atan2(a,b)*n/(2*pi))+n)%n;
+      const k=high?scale:base;
+      const h=high?top:bottom;
+      const [u,v]=points[j];
+      const radial=hypot(a,b)>.5?k:0;
+      pos.setXYZ(i,u*radial,h===null?-root[j]:h,v*radial);
+    }
+    g.computeVertexNormals();
+    mesh(g,c,x,y,z);
+  }
+  layer(0,-.21,1,1,turf);
+  layer(-.21,null,1,.995,north?0x536b62:0x996940);
+  layer(null,-y-6,.995,.94,rock);
+  for(let i=0;i<n;i++){
+    const [u,v]=points[i], [a,b]=points[(i+1)%n];
+    const t=.2+rand()*.6, size=.35+rand()*.65;
+    ball(x+u+t*(a-u),y-1.5-rand()*2,z+v+t*(b-v),size,1.32,size,rock);
+    if(i%2===0) {
+      for(let j=0;j<4;j++){
+        const f=t+j*.045;
+        ball(x+u+f*(a-u),y-.22,z+v+f*(b-v),.32,.23+rand()*.48,.32,0x588445);
+      }
+    }
   }
 }
-land(0, 15, 0, 14);
-land(-13, 4, 0, 11);
-land(13, 3, 0, 12);
-land(0, 0, 1.45, 7);
-land(-7, -8, 3, 6);
-land(4, -10, 4.5, 6);
-land(0, -19, 6, 8);
-land(-13, -20, 4.4, 7);
-land(-21, -12, 2.9, 6);
-land(-21, -3, 1.45, 5);
-land(17, -8, 1.6, 5);
-land(15, -16, 3.2, 4);
-land(11, -22, 4.7, 3);
-land(-4, -27, 7.6, 5);
-land(3, -31, 9.2, 5);
-land(11, -31, 10.8, 4);
-land(18, -29, 12.4, 5);
-land(23, 12, 1.5, 3);
-land(30, 10, 3, 2.5);
-land(36, 4, 4.5, 4);
-land(-18, 17, 1.5, 4);
-land(-26, 15, 3, 3);
-land(-32, 10, 4.5, 4);
-land(-31, 0, 6, 3);
-land(-30, -9, 5, 3);
-const dist = (x, z, p) => hypot(x - p.x, z - p.z);
-function floor(x, z, margin = 0) {
-  let y = -20;
-  for (const p of platforms)
-    if (p.y > y && dist(x, z, p) < p.r + margin) y = p.y;
+// The orchard splits around two high shoulders below the mill.
+[
+ [0,15,0,16,15],[-14,5,0,14,12],[14,5,0,14,12],
+ [0,0,1.45,8,7],[-7,-8,3,7,8],[4,-10,4.5,8,7],
+ [0,-19,6,10,9],[-13,-20,4.4,9,8],[-21,-12,2.9,8,9],
+ [-21,-3,1.45,7],[17,-8,1.6,7,9],[15,-16,3.2,6],[11,-22,4.7,6],
+ [-11,1,9,5,9,.35],[-14,-6,6.2,4,6],[-8,6,2.6,4,3],
+ [-13,8,5.2,4,3],[-16,3,7.2,3,4],
+ [11,0,8.8,5,9,-.3],[10,7,2.4,4,3],[15,6,5.5,3,4],
+ [9,-6,6.7,4,4],
+ // Western headland. The old columns wrap around a sunken cedar court.
+ [-19,18,1.5,9,7],[-28,15,3,7,6],[-34,9,4.5,9,8],
+ [-31,0,6,6,7],[-30,-9,5,6,8],[-30,-19,6.6,8,7],
+ [-39,-8,2,11,15],[-46,3,3.5,7,9],[-41,12,5,5,6],
+ [-36,-3,11.8,4,10,.15],[-41,-17,10,9,4],
+ [-46,-10,5,4,5],[-46,-16,7.5,4,4],[-35,-14,9,4,4],
+ [-31,6,9,4,4],[-41,2,8,3,4],[-50,9,6.5,4,3],
+ [-56,1,8,3,6],[-55,-10,9.5,4,4],[-51,-20,11,6,5],
+ // Eastern sea cliffs, a sheltered inlet and a broken promontory.
+ [23,13,1.5,8,6],[31,10,3,7,7],[37,4,4.5,8,9],
+ [28,-3,2,9,10],[29,-14,3.6,9,9],[39,-16,5.2,8,10],
+ [35,-5,12,5,10,.15],[29,-10,6,4,5],[31,-5,9,3,4],
+ [43,4,7.3,4,6],[46,-4,9.6,4,5],[42,-11,11.6,4,4],
+ [52,-11,12.8,3,5],[60,-17,15,6,7],
+ [25,21,3,5,4],[33,25,5.6,4,3],[42,21,7,5,5],[43,13,5.8,3,4],
+ // Behind the mill a winding spine hides a lower valley on the far side.
+ [-4,-27,7.6,7,6],[3,-31,9.2,7,6],[11,-31,10.8,6,7],
+ [18,-29,12.4,7,7],[24,-24,9.4,5,6],[27,-20,6.5,5,4],
+ [-14,-30,10.6,8,6],[-22,-26,8,6,6],[-24,-35,11,6,7],
+ [-12,-37,15.6,6,7],[0,-39,17,10,5],[14,-38,18,9,5],
+ [-20,-39,13,5,5],[-6,-32,13,4,3],[6,-36,14,4,4],
+ [22,-36,15,4,6],[27,-40,12,5,6],[32,-34,9,6,8],
+ [36,-26,7,6,6],[-33,-31,8,7,8],[-36,-41,6,7,8],
+ [-27,-47,4,10,10],[-15,-51,4,12,10],[0,-52,4,12,10],
+ [16,-51,4,12,10],[27,-48,6,8,9],[32,-43,9,5,5],
+ [-22,-45,7,4,4],[-23,-40,10,4,4],[21,-44,9,4,4],
+ // A cleft beneath the falls and a switchback to the needle summit.
+ [-6,-46,12,4,6],[6,-46,12,4,6],[0,-45,6,4,4],
+ [-13,-57,6.7,5,5],[-6,-61,9.5,4,4],[3,-62,12,4,4],
+ [10,-59,14,4,5],[14,-53,16,5,5],[12,-47,18,4,5],
+ [6,-42,20.8,4,4],[-2,-40,23,4,4],
+].forEach(args=>land(...args));
+
+const dist = (x,z,p) => hypot(x-p.x,z-p.z);
+// Signed clearance from the nearest face, positive inside.
+function clearance(x,z,p) {
+  const u=x-p.x,v=z-p.z;
+  let gap=Infinity;
+  for(const e of p.edges) gap=Math.min(gap,e.limit-u*e.nx-v*e.nz);
+  return gap;
+}
+function floor(x,z,margin=0,head=Infinity) {
+  let y=-20;
+  for(const p of platforms){
+    if(p.bottom && head<=p.bottom)continue;
+    if(p.y<=y || Math.abs(x-p.x)>p.r+margin || Math.abs(z-p.z)>p.r+margin)continue;
+    if(clearance(x,z,p)>-margin)y=p.y;
+  }
   return y;
 }
+const crowns = [];
 function tree(x, z, s, orange = false) {
   const y = floor(x, z);
   if (y < 0) return;
   walls.push({ x, z, y: y + 3 * s, r: 0.24 * s });
   cyl(x, y + 1.5 * s, z, 0.16 * s, 0.32 * s, 3 * s, 0x683e37, 7);
+  const start = world.children.length;
   if (orange) {
     for (let i = 0; i < 6; i++)
       ball(
@@ -355,6 +418,11 @@ function tree(x, z, s, orange = false) {
         [0x126657, 0x20825c, 0x42a65c][i],
         8,
       );
+  const foliage = new T.Group();
+  foliage.add(...world.children.slice(start));
+  scene.add(foliage);
+  crowns.push({foliage,x,z,low:y+s*(orange?1.45:.8),high:y+s*5.9,r:s*(orange?2.45:1.5)});
+
 }
 for (const [x, z, s, o] of [
   [-7, 15, 1.45, 1],
@@ -377,13 +445,13 @@ for (const [x, z, s, o] of [
 ])
   tree(x, z, s, o);
 for (const p of platforms) {
-  for (let i = 0; i < p.r * p.r * 1.6; i++) {
+  for (let i = 0; i < p.area * (p.z > -18 && Math.abs(p.x)<24 ? .98 : .34); i++) {
     const a = rand() * pi * 2,
       r = Math.sqrt(rand()) * (p.r - 0.36),
       x = p.x + r * sin(a),
       z = p.z + r * cos(a),
       y = p.y;
-    if (floor(x, z) !== y || (z > 3 && Math.abs(x - sin(z * 0.42) * 1.2) < 1.8))
+    if (clearance(x,z,p)<.24 || floor(x, z) !== y || (z > 3 && Math.abs(x - sin(z * 0.42) * 1.2) < 1.8))
       continue;
     const s = 0.1 + rand() * 0.23;
     if (rand() < 0.1)
@@ -454,6 +522,73 @@ function mill(x, z, s) {
   ball(0, 0, 0.1, 0.43, 0.43, 0.4, brown, rotor);
   return rotor;
 }
+// A few trees frame the paths. Keep the narrow jump approaches open.
+for(const [x,z] of [[-12,0],[-10,3],[12,2],[10,-3],[-22,19],[-28,12],
+ [-32,1],[-37,5],[-44,-9],[-46,-2],[-34,-20],[-48,0],[-53,-19],
+ [-28,-26],[-36,-34],[-30,-50],[-17,-54],[-12,-48],[-8,-55],
+ [6,-54],[18,-56],[24,-51],[31,-45],[33,-30],[39,-20],[37,-8],
+ [30,6],[25,14],[45,20],[20,0],[19,-14],[-12,-28],[-17,-32],
+ [-5,-40],[17,-36],[25,-35],[0,24],[-18,10],[30,-16]]) {
+  tree(x,z,1.2+rand()*.8,rand()<.28);
+  tree(x+2,z+1,.8+rand()*.5);
+}
+// Shattered shrine pillars, with climbable broken crowns.
+function pillar(x,z,h) {
+  const y=floor(x,z);
+  if(y<0)return;
+  const stone=0x87948a;
+  cyl(x,y+h/2,z,.91,1,h,stone,8);
+  cyl(x,y+h-.18,z,1.07,1.07,.36,0xcac49d,8);
+  cyl(x,y+h-.45,z,.94,.94,.16,0x506b60,8);
+  cyl(x,y+h+.03,z,.96,.96,.06,0x70964e,8);
+  platforms.push({x,z,r:1.02,y:y+h+.06,edges:Array.from({length:8},(_,i)=>{
+    const a=(i+.5)*pi/4;
+    return {nx:sin(a),nz:cos(a),limit:.96};
+  })});
+}
+for(const args of [[-43,-3,1.6],[-41,-7,3.2],[-42,-12,5.4],
+ [-48,5,3],[-33,10,1.6],[-36,10,4.5],[-30,-47,4],[-26,-51,2],
+ [-4,-53,2],[4,-53,4],[7,-52,6],[-16,-50,2.8]]) pillar(...args);
+// The sea beacon is visible through notches along the eastern trail.
+const beaconY=floor(62,-19);
+walls.push({x:62,z:-19,r:1.6,y:beaconY+10});
+for(let i=0;i<4;i++)
+  cyl(62,beaconY+1+i*2,-19,1.6-i*.15,1.75-i*.15,2,i%2?red:cream);
+cyl(62,beaconY+8,-19,2,1.6,.42,brown);
+cyl(62,beaconY+9,-19,1,1,1.8,0xffdf65).material.emissive.setHex(0xff9422);
+cyl(62,beaconY+10.7,-19,0,1.85,1.8,red);
+for(let i=0;i<6;i++)cyl(62+sin(i*pi/3),beaconY+9,-19+cos(i*pi/3),.08,.08,2,brown,6);
+// A veil of water masks the rear alcove. Foam and falling flecks mark the entrance.
+// A stone span carries the stream over a walkable hollow.
+const span={x:0,z:-48.1,y:12,bottom:10.4,r:5.6,edges:[
+  {nx:1,nz:0,limit:5.25},{nx:-1,nz:0,limit:5.25},
+  {nx:0,nz:1,limit:1.15},{nx:0,nz:-1,limit:1.15}
+]};
+platforms.push(span);
+box(0,11.16,-48.1,10.5,1.52,2.3,0x635e74);
+box(0,11.96,-48.1,10.5,.08,2.3,0x68af76);
+box(0,12.02,-48.1,5.7,.06,2.3,0x62dbe8);
+const falls=new T.Group();
+scene.add(falls);
+for(let i=0;i<13;i++){
+  const x=(i-6)*.45;
+  const strip=box(x,8,-49.35+cos(i)*.1,.49,8,.26,i%2?0x62dbe8:0x86e8ed,falls);
+  strip.material.transparent=true;
+  strip.material.opacity=.68;
+  strip.material.depthWrite=false;
+  strip.castShadow=false;
+  ball(x,4.18,-49.2,.6,.28+rand()*.45,.7,0xc5f7ee);
+}
+const spray=Array.from({length:38},()=>box(rand()*5-2.5,6,-49.65,.06,.2+rand()*.67,.07,0xf2ffff,falls));
+for(const [x,z] of [[0,-44],[-39,-8],[-55,-10],[-2,-40],[42,21],[-51,-20]]){
+  const y=floor(x,z);
+  for(let i=0;i<8;i++){
+    const a=i*2.4, h=.4+rand()*1.4;
+    const shard=cyl(x+sin(a)*1.9,y+h*.4,z+cos(a)*1.9,0,.31,h,0x52ddd0,5);
+    shard.rotation.z=sin(a)*.45;
+    shard.material.emissive.setHex(0x126f87);
+  }
+}
 const rotor = mill(1, -19, 1.1);
 for (const [x, z] of [
   [-3, 10],
@@ -471,26 +606,11 @@ for (const [x, z] of [
   box(x + 0.25, y + 2.78, z, 0.16, 0.63, 0.07, cream);
 }
 for (const [x, z] of [
-  [-1.75, 11],
-  [0, 1],
-  [-9, -8],
-  [-21, -1],
-  [-22, -13],
-  [-12, -23],
-  [5, -9],
-  [17, -8],
-  [11, -22],
-  [1, -15],
-  [-5, -28],
-  [18, -27],
-  [30, 10],
-  [36, 5],
-  [-26, 15],
-  [-32, 11],
-  [-31, 0],
-  [-30, -9],
-  [14, 6],
-  [-14, 6],
+  [-1.75,11],[0,1],[-12,-1],[11,0],[1,-15],[-21,-12],[16,-9],
+  [-27,17],[-39,-8],[-42,-12],[-36,-2],[-56,1],[-51,-20],[-31,-31],
+  [33,25],[42,21],[35,-4],[52,-11],[59,-16],[40,-17],[28,-13],
+  [-13,-30],[18,-27],[27,-41],[-25,-48],[-16,-50],[0,-45],
+  [-6,-61],[10,-59],[12,-47],[-2,-40],[12,-39],
 ]) {
   const y = floor(x, z) + 1.05;
   const group = new T.Group();
@@ -788,7 +908,20 @@ function move(dt) {
   p.x += v.x * dt;
   p.z += v.z * dt;
   for (const o of obstacles) {
-    if (o.y <= p.y + 0.001) continue;
+    if (o.y <= p.y + 0.001 || (o.bottom && p.y+2<=o.bottom)) continue;
+    if (Math.abs(p.x-o.x)>o.r+.32 || Math.abs(p.z-o.z)>o.r+.32) continue;
+    if (o.edges) {
+      let gap=Infinity, face;
+      for(const edge of o.edges){
+        const d=edge.limit-(p.x-o.x)*edge.nx-(p.z-o.z)*edge.nz;
+        if(d<gap){gap=d;face=edge;}
+      }
+      if(gap>-.28) {
+        p.x+=face.nx*(gap+.28);
+        p.z+=face.nz*(gap+.28);
+      }
+      continue;
+    }
     const d = dist(p.x, p.z, o),
       r = o.r + 0.28;
     if (d < r && d) {
@@ -797,7 +930,9 @@ function move(dt) {
     }
   }
   v.y -= 30 * dt;
-  const y = floor(p.x, p.z, 0.17);
+  if (p.y+2<=span.bottom && clearance(p.x,p.z,span)>-.28)
+    v.y=Math.min(v.y,(span.bottom-2-p.y)/dt);
+  const y = floor(p.x, p.z, 0.17, p.y+2);
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
   if (ground) {
@@ -805,7 +940,7 @@ function move(dt) {
     v.y = 0;
     jumps = 0;
     long = false;
-    if (floor(p.x, p.z, -0.65) === y) safe.copy(p);
+    if (floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
   if (p.y < -3.6) reset(false);
   const run = hypot(v.x, v.z);
@@ -823,7 +958,7 @@ function move(dt) {
   });
   tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
-  shadow.position.set(p.x, floor(p.x, p.z) + 0.05, p.z);
+  shadow.position.set(p.x, floor(p.x, p.z, 0, p.y+2) + 0.05, p.z);
   target.lerp(p, 1 - Math.exp(-dt * 14));
   for (const g of gems)
     if (
@@ -846,6 +981,7 @@ function frame(now) {
     move(1 / 120);
     lag -= 1 / 120;
   }
+  spray.forEach((drop,i)=>drop.position.y=12-((now*.009+i*1.73)%7.8));
   rotor.rotation.z = now * 0.00031;
   for (const g of gems) {
     g.group.position.y = g.y + 0.14 * sin(now * 0.003 + g.x);
@@ -865,14 +1001,24 @@ function frame(now) {
       z = aim.z + r * dir.z,
       y = aim.y + r * dir.y;
     if (
-      floor(x, z, 0.2) > y - 0.2 ||
+      floor(x, z, 0.2, y+.2) > y - 0.2 ||
       walls.some((w) => dist(x, z, w) < w.r + 0.24 && w.y > y)
     ) {
       radius = r - 0.18;
       break;
     }
   }
+  // In confined spaces the camera can pass inside the character.
+  fox.visible = radius > 1.28;
   camera.position.copy(aim).addScaledVector(dir, radius);
+  // Only hide foliage that crosses the line from the fox to the camera.
+  for (const c of crowns) {
+    const along = T.MathUtils.clamp(((c.x-aim.x)*dir.x+(c.z-aim.z)*dir.z) /
+      (dir.x*dir.x+dir.z*dir.z), 0, radius);
+    const height = aim.y+dir.y*along;
+    c.foliage.visible = height<c.low-.4 || height>c.high ||
+      dist(aim.x+dir.x*along,aim.z+dir.z*along,c)>c.r+.3;
+  }
   camera.lookAt(aim);
   sky.position.copy(camera.position);
   renderer.render(scene, camera);
