@@ -1090,6 +1090,7 @@ function ridge(rim,base,gx=0,gz=0,grass=moor){
   band(0,-.24,grass);
   band(-.24,null,0x997044);
   band(null,-Infinity,granite);
+  if(grass===0xf3cc88 || grass===0xdeb875) return;
   // Broken basalt ribs below the lip echo the changes in the turf above.
   for(let i=0;i<n;i++){
     const [a,b]=rim[i],[c,d]=rim[(i+1)%n],{nx,nz}=edges[i];
@@ -1242,6 +1243,173 @@ const summitY=floor(-29,-33);
 cyl(-29,summitY+1.9,-33,.05,.094,3.8,timber,8);
 for(let i=0;i<9;i++)
   box(-28.85+i*.28,summitY+3.3+.13*sin(i),-33+.12*sin(i*.61),.32,.8-i*.08,.12,i===2?cream:red);
+// Shell Coast. Two tide-cut galleries below the high trail, separated by
+// a pocket of open sky. All of the sand is above the ocean respawn plane.
+const dune=0xf3cc88,marsh=0x94b545,shale=0x645973;
+function headland(points,h,color=marsh){
+  ridge(points,h,0,0,color);
+}
+// The stair from the quay descends to a crescent of sand.
+headland([[24,27],[30,28],[35,32],[30,36],[24,35]],1.3);
+headland([[31,31],[36,30],[39,32],[38,36],[32,37]],-.9,dune);
+headland([[35,32],[45,26],[55,25],[61,28],[57,35],[46,39],[38,38]],-2.85,dune);
+headland([[43,24],[48,23],[51,28],[46,31],[41,29]],-.3,dune);
+headland([[39,23],[44,22],[46,26],[42,28],[38,26]],2.3);
+headland([[37,21],[43,20],[43,24],[39,25]],4.6);
+// West wall of the sheltered passage.
+headland([[42,13],[47,10],[53,12],[53,24],[49,26],[45,21]],8.9);
+headland([[45,4],[50,-2],[55,1],[55,10],[51,15],[45,11]],11.4);
+headland([[49,-7],[54,-10],[59,-7],[59,4],[54,6],[49,2]],13.3);
+headland([[52,19],[54,16],[54,23],[51,26]],4.9);
+headland([[49,24],[53,23],[53,27],[49,28]],2.2);
+// Sea stacks shelter the first cave and support the narrow outer rim.
+headland([[60,11],[64,10],[66,14],[60,14]],9);
+headland([[60,19],[66,19],[66,22],[61,26],[60,22]],9);
+headland([[60,20],[64,23],[64,28],[61,30],[58,27]],4);
+headland([[58,27],[61,26],[62,31],[58,32]],.6,dune);
+headland([[57,25],[59,26],[60,30],[57,31]],-1.1,dune);
+headland([[52,10],[61,9],[62,24],[59,28],[52,27]],-2.85,dune);
+// A tiny beach between caves, with a channel open to the eastern sea.
+headland([[54,4],[61,1],[69,3],[69,8],[60,13],[54,12]],-2.85,dune);
+headland([[65,-5],[69,-7],[72,-2],[70,4],[65,4]],12.1);
+headland([[58,-7],[66,-8],[67,3],[62,7],[57,5]],-2.85,dune);
+headland([[60,-11],[66,-14],[73,-11],[75,-7],[68,-4],[60,-5]],-2.85,dune);
+// Overhangs have a walkable top and a separate ceiling. The open sides
+// between supports form windows onto the water and the light shaft.
+function gallery(x,z,w,d,top,ceiling){
+  footprint(x,z,top,w,d);
+  platforms.at(-1).bottom=ceiling;
+  const h=top-ceiling;
+  box(x,ceiling+(h-.38)/2,z,w,h-.38,d,shale);
+  box(x,top-.19,z,w,.38,d,marsh);
+  for(const side of [-1,1]){
+    for(let j=0;j<w;j++){
+      const u=x-w/2+j+.5,v=z+side*d/2;
+      ball(u,ceiling+.36,v,.82,.51+rand()*.74,.75,0x756782);
+      ball(u,top-.34,v,.64,.27+rand()*.5,.41,0x77843c);
+    }
+  }
+  for(let i=0;i<28;i++){
+    const u=x+(rand()-.5)*w,v=z+(rand()-.5)*d;
+    const len=.35+rand()**3*1.45;
+    cyl(u,ceiling-len*.45,v,.25+rand()*.3,0,len,shale,5);
+  }
+}
+gallery(56.6,17,10.8,12,9,4.4);
+gallery(56.8,10,8.4,3,10.4,5.1);
+gallery(62,-1.5,10,10,12.1,5.3);
+// Basalt stepping shelves wrap the ocean face up to the lighthouse.
+headland([[65,-11],[69,-12],[71,-9],[67,-7]],-.25);
+headland([[69,-13],[73,-13],[74,-10],[70,-9]],2.5);
+headland([[71,-17],[75,-16],[75,-13],[71,-12]],5.15);
+headland([[68,-20],[73,-20],[74,-16],[70,-15]],7.8);
+headland([[65,-22],[70,-23],[71,-19],[67,-18]],10.3);
+headland([[63,-23],[68,-24],[68,-21],[63,-19]],12.9);
+// Thin shelves cut across the eastern face, with a gap between the stacks.
+gallery(63.5,16.5,5.4,5.1,9,3.65);
+headland([[65,19],[68,19],[68,21],[65,23]],6.2);
+headland([[64,9],[66,9],[68,16],[65,17]],7.8);
+headland([[66,2],[70,1],[71,6],[67,6]],9.8);
+headland([[69,-5],[72,-4],[73,1],[69,3]],11.3);
+gallery(65,-8.1,3.8,8.2,13.1,5.8);
+// Sea glass, barnacles and amber shell clusters pick out the dry route.
+const crystalSites=[];
+for(const [x,z] of [[54,21],[59.6,18],[54,14],[59,11],[59.6,1],[64.6,-2],[60,-5]]){
+  for(let i=0;i<8;i++){
+    const u=x+sin(i*2)*.64,v=z+cos(i*2)*.58;
+    const h=.34+rand()**2*1.5;
+    const stone=cyl(u,-2.88+h*.48,v,.035,.24,h,0x43d7cc,5);
+    stone.rotation.z=.37*sin(i);
+    stone.material.emissive.setHex(0x147878);
+  }
+  crystalSites.push(new T.Vector3(x,-2.13,z));
+}
+// Keep the light count fixed even as more crystal clusters come into view.
+const caveLights=Array.from({length:2},()=>{
+  const glow=new T.PointLight(0x43ecff,0,6);
+  scene.add(glow);
+  return glow;
+});
+function lightCaves(){
+  const near=p.x>44 && p.z<32 && p.z>-15 && p.y<5;
+  if(near)crystalSites.sort((a,b)=>a.distanceToSquared(p)-b.distanceToSquared(p));
+  caveLights.forEach((glow,i)=>{
+    glow.position.copy(crystalSites[i]);
+    glow.intensity=near?5*(1-T.MathUtils.smoothstep(p.distanceTo(glow.position),3,8)):0;
+  });
+}
+for(let i=0;i<330;i++){
+  const x=35+rand()*40,z=-13+rand()*52;
+  const y=floor(x,z,0,0);
+  if(Math.abs(y+2.85)>.01)continue;
+  const s=.08+rand()*.17;
+  ball(x,y+.02,z,s,s*.45,s*.74,[0xfff2c3,0xdb8159,0xc59877][i%3]).rotation.y=i;
+}
+for(const [x,z] of [[44,33],[48,32],[51,30],[65,7],[63,8],[70,-8],[56,23]]){
+  for(let i=0;i<5;i++){
+    const a=i*pi*.4;
+    ball(x+.24*sin(a),-2.78,z+.24*cos(a),.11,.075,.34,0xde5635).rotation.y=a;
+  }
+}
+for(const [x,z] of [[46,20],[51,12],[54,4],[65,19],[68,1],[65,-10],[71,-15],[40,25]]){
+  const y=floor(x,z);
+  for(let j=0;j<3;j++)ball(x,y+.17+.29*j,z,.45-j*.1,.18,.33-j*.06,j===2?0xffbd59:0x736579);
+}
+// Tide-polished ribs and a few beds of mussels along the cave walls.
+for(const [x,z] of [[53.3,19],[53.7,16],[54.6,13],[59.7,20],[59.5,12],
+  [59,2],[59.2,-2],[64.9,1],[65,-4]]){
+  for(let i=0;i<4;i++){
+    const r=.46+rand()*.43;
+    const u=x+rand()*.32,v=z+i*.52;
+    const rock=ball(u,-2.81,v,r,r*(i+1)*.68,r,0x514b65);
+    rock.rotation.y=rand()*pi;
+    ball(u,3.82,v,r,1.3+rand(),r,0x5d556d);
+    for(let j=0;j<4;j++)ball(u+.7*cos(j),-2.78,v+.7*sin(j),.12,.13,.21,0x384562);
+  }
+}
+// Dune grass and fan palms at the high-water mark.
+for(const [x,z] of [[39,34],[48,31],[49,30],[53,29],[57,32],[64,6],[67,7],[71,-8]]){
+  const y=floor(x,z,0,0);
+  if(y< -3)continue;
+  for(let i=0;i<14;i++){
+    const a=i*2.4;
+    const blade=cyl(x+.43*sin(a),y+.29,z+.43*cos(a),0,.115,.8+rand()*.51,i%2?0x8caa46:0xc1b54d,4);
+    blade.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(sin(a),1.3,cos(a)).normalize());
+  }
+}
+for(const [x,z,h] of [[48,31.8,4.6],[49.5,30.8,3.4],[65.3,7.6,4.1],[36.4,33,3.7]]){
+  const y=floor(x,z,0,0);
+  cyl(x,y+h/2,z,.14,.31,h,0x805036,8);
+  walls.push({x,z,y:y+h,r:.24,trunk:true});
+  for(let i=0;i<10;i++){
+    const a=i*2.4,l=1.8+rand()*.92;
+    const leaf=ball(x+l*.48*sin(a),y+h+.11*i,z+l*.48*cos(a),.47,.16,l*.59,
+      [0x22765a,0x389355,0x79aa43][i%3]);
+    leaf.rotation.order="YXZ";
+    leaf.rotation.y=a;
+    leaf.rotation.x=.32-i*.089;
+  }
+  for(let i=0;i<3;i++)ball(x+.23*sin(i*2),y+h-.18,z+.23*cos(i*2),.25,.3,.25,0xa86529);
+}
+
+// A narrow animated line of foam follows each exposed sand edge.
+const breakers=[];
+function surf(x,z,u,v){
+  const len=hypot(u-x,v-z);
+  const nx=(v-z)/len,nz=(x-u)/len;
+  // Sloping wet sand meets the tide. The waterline itself is still out of bounds.
+  ridge([[x,z],[x+nx*2.6,z+nz*2.6],[u+nx*2.6,v+nz*2.6],[u,v]],-2.85,-nx*.42,-nz*.42,0xdeb875);
+  for(let i=0;i<len;i++){
+    const t=(i+.5)/len;
+    const px=x+(u-x)*t,pz=z+(v-z)*t;
+    const edge=box(px,-3.92,pz,1.22,.09,.55,0xd7fff2,scene);
+    edge.rotation.y=-Math.atan2(v-z,u-x);
+    breakers.push({edge,px,pz,nx:(v-z)/len,nz:(x-u)/len});
+  }
+}
+surf(61,28,57,35);surf(57,35,46,39);surf(46,39,38,38);
+surf(69,3,69,8);surf(69,8,60,13);surf(75,-7,68,-4);
+
 const overheads=platforms.filter(o=>o.bottom!==undefined);
 
 // Batch stationary geometry by material.
@@ -1725,9 +1893,9 @@ function move(dt) {
     v.y = 0;
     jumps = 0;
     long = false;
-    if (floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
+    if (y >= -2.85 && floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
-  if (p.y < -3.6) reset(false);
+  if (p.y < -4) reset(false);
   if(contact) {
     const {nx,nz}=contact;
     const inward=Math.min(0,v.x*nx+v.z*nz);
@@ -1794,6 +1962,12 @@ function frame(now) {
     lag -= 1 / 120;
   }
   showStamina();
+  lightCaves();
+  for(const {edge,px,pz,nx,nz} of breakers){
+    const wave=.5+.5*sin(now*.0023+px*.62+pz*.36);
+    edge.position.set(px+nx*(2.64+wave*.54),-3.93+wave*.07,pz+nz*(2.64+wave*.54));
+    edge.scale.z=.4+wave;
+  }
   spray.forEach((drop,i)=>drop.position.y=12-((now*.009+i*1.73)%7.8));
   rotor.rotation.z = now * 0.00031;
   const aim = target.clone();
