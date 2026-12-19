@@ -83,6 +83,13 @@
       #notice { font-size:13px; line-height:1.5; color:#d0e5dc }
       footer { max-width:92vw; flex-wrap:wrap; justify-content:center; width:max-content; row-gap:10px }
       body.playing footer { display:none }
+      #energy { position:fixed; left:50%; bottom:18%; transform:translateX(-50%);
+        width:142px; height:7px; padding:3px; border-radius:16px; background:#153537db;
+        box-shadow:0 0 0 1px #fff8d780; pointer-events:none }
+      #energy i { display:block; height:100%; background:#b6ef82; border-radius:12px;
+        transform-origin:left }
+      #energy.low i { background:#ffb15a }
+      body:has(dialog[open]) #energy { display:none }
     </style>
   </head>
   <body>
@@ -102,11 +109,13 @@
       <p id="notice" role="status"></p>
       <div class="actions"><button id="defaults">Reset to defaults</button><button id="done">Done</button></div>
     </dialog>
+    <div id="energy" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
     <footer>
       <div><kbd id="moveKeys"></kbd> Move</div>
       <div><kbd id="jumpKey"></kbd> Jump ×2</div>
       <div><kbd id="duckKey"></kbd> Crouch</div>
       <div><kbd id="longKeys"></kbd> Long jump</div>
+      <div><kbd id="climbKey"></kbd> Hold to climb</div>
       <div id="look"><kbd>Click</kbd> Mouse look</div>
       <div><kbd id="resetKey"></kbd> Reset</div>
     </footer>
@@ -588,9 +597,9 @@ function mill(x, z, s) {
 // A few trees frame the paths. Keep the narrow jump approaches open.
 for(const [x,z] of [[-12,0],[-10,3],[12,2],[10,-3],[-22,19],[-28,12],
  [-32,1],[-37,5],[-44,-9],[-46,-2],[-34,-20],[-48,0],[-53,-19],
- [-28,-26],[-36,-34],[-30,-50],[-17,-54],[-12,-48],[-8,-55],
+ [-31,-23],[-38,-34],[-30,-50],[-17,-54],[-12,-48],[-8,-55],
  [6,-54],[15,-56],[23,-49],[31,-45],[33,-30],[39,-20],[37,-8],
- [30,6],[25,14],[45,20],[20,0],[19,-14],[-19,-29],[-24,-34],
+ [30,6],[25,14],[45,20],[20,0],[19,-14],[-19,-29],[-20,-43],
  [-1,-36],[17,-36],[25,-35],[-19,14],[-18,10],[30,-16]]) {
   tree(x,z,1.2+rand()*.8,rand()<.28);
   tree(x+2,z+1,.8+rand()*.5);
@@ -978,7 +987,7 @@ for(const [x,z] of [[-23,22],[-28,28],[-26,36],[-33,39],[-44,36],[-46,24],
   }
 }
 autumnCrowns.forEach(supportCrown);
-const overheads=platforms.filter(o=>o.bottom!==undefined);
+
 
 // One breeze passes through the crowns, then carries leaves across the creek.
 // Keep visual motion separate from the fixed landing surfaces.
@@ -1182,6 +1191,60 @@ for(const [x,z] of [[39,-62],[46,-65],[53,-66],[59,-62],[61,-56],[60,-51],
     ball(x+.07*sin(i*4),y+.17+i*.32,z,.57-i*.1,.22,.44-i*.066,i===3?0xffad42:0x827776);
 }
 
+// West Spire. Narrow shelves break the long western face into climbs.
+// The old summit also connects across the roof of the mountain pass.
+const spireSeed=seed;
+[
+  [-28,-32,24.4,4.85,6.4],[-28.6,-32.4,35.2,3.9,4.4],
+  [-31.6,-29.4,29.1,2.2,3.1,.55],[-30,-36.1,29.9,3.1,1.65,-.26],
+  [-33.4,-31.3,21.7,1.85,4.3,.26],[-33.9,-36,15.3,3.6,2.1],
+  [-30.5,-26.7,15,3.4,2.3,.36],[-27.4,-25,20.7,2.4,2.1],
+  [-25.7,-29.6,27.9,2.2,3.7],[-25.8,-35.7,30.1,2.3,3.4,-.5],
+  [-26,-39,21.2,3.4,2.1],[-27,-42,14.4,3.4,2.25],
+  [-28,-45,8.3,3.4,2.6],[-25,-22,12,2.6,3.1],
+  [-17.7,-32.6,27.2,2.65,4.2]
+].forEach(args=>land(...args));
+seed=spireSeed;
+// The roof has two collision surfaces. The trail underneath is continuous
+// from the southern saddle to the northern overlook.
+footprint(-21.65,-32.4,18.1,4.65,11.4);
+box(-21.65,14,-32.4,4.65,8.2,11.4,0x685c71);
+box(-21.65,18.06,-32.4,4.66,.08,11.4,0x93a5ac);
+footprint(-21.6,-32.5,27.2,7.4,6.7);
+platforms.at(-1).bottom=23.7;
+box(-21.6,25.38,-32.5,7.4,3.36,6.7,0x675d78);
+box(-21.6,27.09,-32.5,7.45,.22,6.73,0xe1f3ff);
+for(let i=0;i<14;i++){
+  const x=-24.7+i*.49;
+  for(const z of [-35.85,-29.15]){
+    ball(x,26.9,z,.51,.28+.48*(.5+.5*sin(i*7)),.44,0xd6e5ef);
+    ball(x,24.32,z,.57,.66,.49,0x71647c);
+  }
+}
+// Ice veins catch the light beneath the arch.
+for(const side of [-1,1]){
+  for(let i=0;i<10;i++){
+    const x=-21.65+side*(1.75+.18*sin(i)),z=-35.4+i*.66;
+    const h=.56+.46*cos(i*8);
+    cyl(x,23.72-h/2,z,.19,0,h,0xadd9e8,5);
+    if(i%3===0) {
+      const ice=cyl(x,18.5,z,0,.23,.91,0x65cadd,5);
+      ice.material.emissive.setHex(0x175877);
+      ice.rotation.z=side*.32;
+    }
+  }
+}
+for(const [x,z] of [[-33,-36],[-34,-31],[-31,-29],[-28,-26],[-26,-39],[-27,-42]]){
+  const y=floor(x,z);
+  for(let j=0;j<3;j++)
+    ball(x,y+.14+j*.25,z,.37-j*.08,.17,.31-j*.05,j===2?0xff9436:0x817381);
+}
+const summitY=floor(-29,-33);
+cyl(-29,summitY+1.9,-33,.05,.094,3.8,timber,8);
+for(let i=0;i<9;i++)
+  box(-28.85+i*.28,summitY+3.3+.13*sin(i),-33+.12*sin(i*.61),.32,.8-i*.08,.12,i===2?cream:red);
+const overheads=platforms.filter(o=>o.bottom!==undefined);
+
 // Batch stationary geometry by material.
 const batches = new Map();
 world.updateMatrixWorld();
@@ -1242,6 +1305,17 @@ pose.add(...fox.children.slice());
 fox.add(pose);
 const paw = ball(.57,1.39,0,.115,.135,.12,ink,pose);
 paw.visible = false;
+const stamina={current:100,max:100};
+const energy=document.getElementById("energy");
+let climbing=false, climbPhase=0;
+function showStamina() {
+  const fraction=stamina.current/stamina.max;
+  energy.hidden=fraction>=1;
+  if(energy.hidden)return;
+  energy.classList.toggle("low",fraction<.25);
+  energy.firstElementChild.style.transform="scaleX("+fraction+")";
+  energy.setAttribute("aria-valuenow",Math.round(fraction*100));
+}
 let lastKick = null;
 let contact = null, kickTime = 0, brace = 0, dustTime = 0, nextPuff = 0;
 const dust = Array.from({length:16}, () => {
@@ -1296,6 +1370,8 @@ let yaw = 0,
 let pullUp = null;
 let safe = new T.Vector3(0, 0, 18);
 function reset(home) {
+  climbing=false;
+  stamina.current=stamina.max;
   pullUp = null;
   if (home) {
     safe.set(0, 0, 18);
@@ -1319,7 +1395,7 @@ const byId = id => document.getElementById(id);
 const panel = byId("panel"), slider = byId("sensitivity");
 const defaults = {
   Forward:"KeyW", Left:"KeyA", Backward:"KeyS", Right:"KeyD",
-  Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
+  Jump:"Space", Climb:"KeyE", Crouch:"Shift", Respawn:"KeyR",
   "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
 // Preserve controls saved before the rename.
@@ -1328,6 +1404,10 @@ const storageKey = "courier.controls.v1";
 let bindings = {...defaults}, sensitivity = 100, listening = null;
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
+  // Preserve pre-climbing remaps, including a previously reassigned E.
+  if (saved?.bindings && !saved.bindings.Climb)
+    saved.bindings.Climb=["KeyE","KeyF","KeyQ","KeyC","KeyG","KeyV","KeyX","KeyZ","KeyB","KeyT"]
+      .find(code=>!Object.values(saved.bindings).includes(code));
   if (saved && Object.keys(defaults).every(k => typeof saved.bindings[k] === "string")
       && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
     bindings = saved.bindings;
@@ -1359,9 +1439,10 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Right-click also jumps. P opens settings. Esc closes this panel.";
+    : "Hold the climb key against a wall to ascend. Release to slide or jump to kick away. Right-click also jumps.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
+  byId("climbKey").textContent = label(bindings.Climb);
   byId("duckKey").textContent = label(bindings.Crouch);
   byId("longKeys").textContent = label(bindings.Crouch)+" + "+label(bindings.Jump);
   byId("resetKey").textContent = label(bindings.Respawn);
@@ -1472,6 +1553,7 @@ const longJumpRange = 1.5;
 function move(dt) {
   yaw += (down("Look left") - down("Look right")) * dt * 2.3;
   const crouch = down("Crouch");
+  const grab = down("Climb") && stamina.current>0;
   const a = down("Right") - down("Left"),
     b = down("Backward") - down("Forward"),
     len = hypot(a, b) || 1;
@@ -1563,6 +1645,20 @@ function move(dt) {
     }
   }
   v.y -= 30 * dt;
+  // A held grab can start from the ground. Only climb a face with a
+  // walkable lip, and keep the launch speed of an upward jump.
+  const wasClimbing=climbing;
+  climbing=!!(grab && hit?.surface.edges && !kickTime && !pullUp &&
+    heightAt(hit.surface,p.x,p.z)-p.y>.08 && v.y<=3.8);
+  if(wasClimbing && !climbing && hit && !kickTime && !pullUp && v.y<=3.8) v.y=Math.min(0,v.y);
+  if(climbing){
+    ground=false;
+    grace=0;
+    long=false;
+    v.y=3.8;
+    climbPhase+=dt*11;
+    stamina.current=Math.max(0,stamina.current-42*dt);
+  }
   contact = !ground && !kickTime ? hit : null;
   // Keep the normal jump arc and horizontal momentum when we can clear
   // the lip. Only assist a near miss with a short upward pull.
@@ -1571,13 +1667,14 @@ function move(dt) {
     const lip=heightAt(surface,p.x,p.z);
     const rise=lip-p.y;
     const apex=Math.max(0,v.y)**2/60;
-    const pushing=dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
+    const pushing=climbing || dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
     if (rise<=apex+.8 && (pushing || pullUp || v.y>0)) {
-      if (!pullUp && pushing && v.y<=2 && rise>apex && rise<=.8) {
+      if (!pullUp && pushing && (climbing || (v.y<=2 && rise>apex)) && rise<=.8) {
         const x=p.x-nx*.65, z=p.z-nz*.65;
         if (clearance(x,z,surface)>.05 && floor(x,z,.28,lip+2)<=heightAt(surface,x,z)+.17 &&
             !walls.some(w=>w.y>lip && dist(x,z,w)<w.r+.28) &&
             !overheads.some(o=>lip<o.bottom && lip+2>o.bottom && clearance(x,z,o)>-.28)) {
+          climbing=false;
           pullUp={nx,nz,time:.32};
           v.y=Math.sqrt(60*(rise+.09));
           long=false;
@@ -1614,6 +1711,8 @@ function move(dt) {
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
   if (ground) {
+    climbing=false;
+    stamina.current=Math.min(stamina.max,stamina.current+62*dt);
     pullUp=null;
     lastKick=null;
     contact=null;
@@ -1630,7 +1729,12 @@ function move(dt) {
     const inward=Math.min(0,v.x*nx+v.z*nz);
     v.x-=inward*nx;
     v.z-=inward*nz;
-    fox.rotation.y=Math.atan2(nz,-nx);
+    if(climbing){
+      const along=(dx*nz-dz*nx)*2.2;
+      v.x=along*nz;
+      v.z=-along*nx;
+      fox.rotation.y=Math.atan2(nx,nz);
+    } else fox.rotation.y=Math.atan2(nz,-nx);
     long=false;
   }
   const run = hypot(v.x, v.z);
@@ -1656,6 +1760,18 @@ function move(dt) {
   }
   arms[1].position.y+=.39*tuck;
   legs[0].position.y+=.26*tuck;
+  if(climbing){
+    pose.position.x=0;
+    pose.position.z=.27;
+    paw.visible=false;
+    for(let i=0;i<2;i++){
+      const reach=(i?1:-1)*sin(climbPhase);
+      arms[i].position.set(i?.415:-.415,1.19+reach*.23,-.39);
+      arms[i].rotation.set(-.55,0,0);
+      legs[i].position.z=-.29;
+      legs[i].position.y=.36-reach*.15;
+    }
+  } else pose.position.z=0;
   tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
   shadow.position.set(p.x, (onLeaves ? leaves : floor(p.x,p.z,0,p.y+2)) + .05, p.z);
@@ -1675,6 +1791,7 @@ function frame(now) {
     brushPines(1 / 120);
     lag -= 1 / 120;
   }
+  showStamina();
   spray.forEach((drop,i)=>drop.position.y=12-((now*.009+i*1.73)%7.8));
   rotor.rotation.z = now * 0.00031;
   const aim = target.clone();

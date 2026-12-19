@@ -11,7 +11,7 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [x] Coastal village with accessible rooftops, wall jumps and narrow alleys
 - [x] Autumn forest with traversable branches, fallen logs and streams
 - [x] Highlands with ravines, long-jump gaps and steep slopes
-- [ ] Mountain expansion with exposed ledges, vertical routes and hidden passages. Use the shared stamina pool for climbing.
+- [x] Mountain expansion with exposed ledges, vertical routes and hidden passages. Use the shared stamina pool for climbing.
 - [ ] Coastal cliffs with sea caves, isolated beaches and precarious trails
 - [ ] Lake and waterfalls with swimming, diving and underwater caves. Diving drains the same stamina pool as climbing. The fox automatically surfaces when stamina runs out.
 - [ ] A static map that starts blank and fills through exploration. No minimap or live location marker. Try zooming in as the fox pulls it from the satchel.
@@ -30,5 +30,5 @@ Keep all current moves available during traversal playtests until progression be
 
 ## Shared stamina
 
-- [ ] Let the fox grab a wall and climb while spending stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
-- [ ] Let players increase maximum stamina through play. Each upgrade allows longer climbs and deeper or longer dives. Decide how to grab walls and earn upgrades during playtesting.
+- [x] Let the fox grab a wall and climb while spending stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
+- [ ] Let players increase maximum stamina through play. Each upgrade allows longer climbs and deeper or longer dives. Hold E to climb by default. Decide how to earn upgrades during playtesting.
