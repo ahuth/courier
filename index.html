@@ -150,7 +150,7 @@
 const T = window.ThreeLib;
 const { mergeGeometries } = T;
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(57, 1, 0.07, 240);
+  camera = new T.PerspectiveCamera(57, 1, 0.07, 620);
 const renderer = new T.WebGLRenderer({ antialias: true });
 document.body.append(renderer.domElement);
 function resize() {
@@ -164,12 +164,12 @@ window.onresize = resize;
 scene.background = new T.Color(0xffefd1);
 scene.fog = new T.FogExp2(0xffefda, 0.014);
 const sky = new T.Mesh(
-  new T.SphereGeometry(180, 32, 24),
+  new T.SphereGeometry(560, 32, 24),
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
     vertexShader:
-      "varying float h; void main(){h=position.y/180.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      "varying float h; void main(){h=position.y/560.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
     fragmentShader:
       "varying float h; void main(){gl_FragColor=vec4(mix(vec3(1.,.89,.68),vec3(.12,.61,.96),smoothstep(-.09,.47,h)),1.);\n#include <colorspace_fragment>\n}",
   }),
@@ -177,8 +177,8 @@ const sky = new T.Mesh(
 scene.add(sky);
 scene.add(new T.HemisphereLight(0xfff9ed, 0xd4c2ee, 1.65));
 const sun = new T.DirectionalLight(0xffebbf, 2.1);
-sun.position.set(-49, 76, 31);
-scene.add(sun);
+const sunlight=new T.Vector3(-64,100,41);
+scene.add(sun,sun.target);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 sun.castShadow = true;
@@ -188,7 +188,7 @@ Object.assign(sun.shadow.camera, {
   right: 76,
   top: 76,
   bottom: -76,
-  far: 180,
+  far: 230,
 });
 sun.shadow.normalBias = 0.035;
 sun.shadow.bias = -0.00025;
@@ -217,21 +217,27 @@ function ball(x, y, z, w, h, d, c, p, detail = 0) {
   o.scale.set(w, h, d);
   return o;
 }
+// The handcrafted routes retain their own local coordinates and jump distances.
+const origin={
+  meadow:[0,0,48], quay:[0,0,82], wood:[-67,0,61], shrine:[-81,0,6],
+  mount:[6,36,-3], lake:[-61,0,-48], heath:[61,0,-54], coast:[84,0,16]
+};
+box(0,-13,0,900,1,900,0x417f89);
 const oceanShape=new T.Shape();
 oceanShape.moveTo(-200,-200);
 for(const [x,y] of [[200,-200],[200,200],[-200,200],[-200,-200]])oceanShape.lineTo(x,y);
 const lakeHole=new T.Path();
-lakeHole.moveTo(-48,52);
-for(const [x,y] of [[-48,77],[-15,77],[-15,52],[-48,52]])lakeHole.lineTo(x,y);
+lakeHole.moveTo(-48+origin.lake[0],52-origin.lake[2]);
+for(const [x,y] of [[-48,77],[-15,77],[-15,52],[-48,52]])lakeHole.lineTo(x+origin.lake[0],y-origin.lake[2]);
 oceanShape.holes.push(lakeHole);
 const sea = mesh(new T.ShapeGeometry(oceanShape), 0x37bfc6, 0, -4, 0, scene);
 sea.rotation.x = -pi / 2;
 sea.castShadow = false;
 for (let i = 0; i < 420; i++)
   box(
-    rand() * 150 - 75,
+    rand() * 390 - 195,
     -3.98,
-    rand() * 150 - 75,
+    rand() * 390 - 195,
     rand() * 3,
     0.015,
     0.09,
@@ -239,24 +245,52 @@ for (let i = 0; i < 420; i++)
   );
 for (let i = 0; i < 34; i++) {
   const a = i * 2.4,
-    r = 93 + rand() * 32,
+    r = 231 + rand() * 48,
     x = r * sin(a),
     z = r * cos(a),
     h = 6 + rand() * 26;
   cyl(x, h / 2 - 6, z, 3 + rand() * 6, 14, h, 0x6398a5, 8);
   for (let j = 0; j < 5; j++)
     ball(
-      x + j * 4,
-      28 + sin(i) * 8 + rand() * 2,
+      x + j * 9,
+      61 + sin(i) * 21 + rand() * 5,
       z,
-      7,
-      2 + rand() * 3,
-      4,
+      17,
+      5 + rand() * 8,
+      11,
       0xfff9eb,
     );
 }
 const platforms = [],
   walls = [];
+// Keep floor queries local until all the scenery is built. Move each group
+// together with its collision data, including animated objects' local frames.
+const placements=[];
+let startWorld=world.children.length,startScene=scene.children.length;
+let counts=[];
+const pineTiers=[], canopySurfaces=[], crowns=[];
+const surfaces=[platforms,walls,pineTiers,canopySurfaces,crowns];
+function place(region){
+  const offset=origin[region],translation=new T.Vector3(...offset);
+  for(let i=startWorld;i<world.children.length;i++)
+    world.children[i].position.add(translation);
+  startWorld=world.children.length;
+  const dynamic=scene.children.slice(startScene);
+  startScene=scene.children.length;
+  const data=surfaces.flatMap((list,i)=>list.slice(counts[i]||0));
+  counts=surfaces.map(list=>list.length);
+  placements.push({offset,dynamic,data});
+}
+function district(x,z){
+  if(x===-31 && z===-23)return "shrine";
+  if((x===20 && z===0) || (x===19 && z===-14))return "coast";
+  if(x>=39 && z<=-16)return "coast";
+  if(z<=-23 || (z<=-18 && x<=-13 && x>=-16))return "mount";
+  if(x<=-28 || (x<=-19 && z>=10))return "shrine";
+  if(x>=23)return "coast";
+  return "meadow";
+}
+let terrain=null;
 // Each outcrop is a convex footprint shared by the cliff mesh and collision.
 // Adjacent terraces overlap to form headlands, narrow gullies and hidden bays.
 function land(x,z,y,r,depth=r,angle=0) {
@@ -275,7 +309,7 @@ function land(x,z,y,r,depth=r,angle=0) {
   const reach=Math.max(r,depth);
   platforms.push({x,z,y,r:reach,edges,area:r*depth});
   const north=z < -34, west=x < -27;
-  const alpine=y>=20;
+  const alpine=y>=20 && !terrain;
   const rock=alpine?0x68718a:north?0x635e74:west?0x6c6863:0x916958;
   const turf=alpine?0xe1f3ff:north?0x68af76:west?0x78b959:y>9?0xb5cc58:0x91c953;
   // Break the exposed walls into slanted faces and an uneven root layer.
@@ -297,7 +331,7 @@ function land(x,z,y,r,depth=r,angle=0) {
   }
   layer(0,-.21,1,1,turf);
   layer(-.21,null,1,.995,alpine?0xbdd2e4:north?0x536b62:0x996940);
-  layer(null,-y-13,.995,.94,rock);
+  layer(null,-y-49,.995,.94,rock);
   for(let i=0;i<n;i++){
     const [u,v]=points[i], [a,b]=points[(i+1)%n];
     const t=.2+rand()*.6, size=.35+rand()*.65;
@@ -351,7 +385,7 @@ function land(x,z,y,r,depth=r,angle=0) {
  [-13,-57,6.7,5,5],[-6,-61,9.5,4,4],[3,-62,12,4,4],
  [10,-59,14,4,5],[14,-53,16,5,5],[12,-47,18,4,5],
  [6,-42,20.8,4,4],[-2,-40,23,4,4],
-].forEach(args=>land(...args));
+].forEach(args=>{land(...args);place(district(...args))});
 
 // The west scramble and the route from the waterfall meet at the saddle.
 // Keep the eastern shoulder low enough to see the coast from the summit.
@@ -368,7 +402,7 @@ const scenerySeed=seed;
   [41,-31,8.6,7,5,-.5],[46,-29,10.9,4,6,-.5],
   [55,-30,12.6,4,5],[59,-25,14,5,5],
   [39,-24,6.4,5,5],[46,-22,8.7,4,4],[48,-17,10.8,3,3],
-].forEach(args=>land(...args));
+].forEach(args=>{land(...args);place(district(...args))});
 seed=scenerySeed;
 
 const dist = (x,z,p) => hypot(x-p.x,z-p.z);
@@ -383,7 +417,7 @@ function heightAt(o,x,z) {
   return o.gx || o.gz ? o.y+o.gx*(x-o.x)+o.gz*(z-o.z) : o.y;
 }
 function floor(x,z,margin=0,head=Infinity) {
-  let y=-20;
+  let y=terrain ? terrain(x,z) : -20;
   for(const p of platforms){
     if(p.branch && head < p.y+1.999)continue;
     if(p.bottom && head<=p.bottom)continue;
@@ -397,7 +431,7 @@ function floor(x,z,margin=0,head=Infinity) {
 // Eight independently sprung boughs keep the original faceted pine silhouette.
 // Each tier shares one mesh. Only its outer vertices move, leaving the
 // attachment points on the trunk fixed.
-const pineTiers = [];
+
 function pineTier(x,y,z,s,i) {
   const radius = (1.55-i*.23)*s, height = 2.7*s;
   const base = y+(.85+i*.94)*s;
@@ -466,7 +500,7 @@ function brushPines(dt) {
 // The leaf clusters share a convex dodecahedron. Intersect a vertical
 // line with its upper faces in local space, keeping the tiny visual sway
 // independent of the footing.
-const canopySurfaces = [];
+
 const leafPlanes = [];
 {
   const shape = new T.DodecahedronGeometry(1);
@@ -500,7 +534,7 @@ function canopyHeight(x,z,feet) {
   }
   return best;
 }
-const crowns = [];
+
 function tree(x, z, s, orange = false) {
   const y = floor(x, z);
   if (y < 0) return;
@@ -547,7 +581,7 @@ for (const [x, z, s, o] of [
   [-10, 18, 1],
   [11, 17, 1, 1],
 ])
-  tree(x, z, s, o);
+  {tree(x, z, s, o);place(district(x,z))}
 for (const p of platforms) {
   if (p.y>=20) continue;
   for (let i = 0; i < p.area * (p.z > -18 && Math.abs(p.x)<24 ? .98 : .34); i++) {
@@ -585,6 +619,7 @@ for (const p of platforms) {
           );
       }
   }
+  place(district(p.x,p.z));
 }
 for (let z = 5; z < 20; z += 0.45) {
   const x = sin(z * 0.42) * 1.2;
@@ -627,6 +662,7 @@ function mill(x, z, s) {
   ball(0, 0, 0.1, 0.43, 0.43, 0.4, brown, rotor);
   return rotor;
 }
+place("meadow");
 // A few trees frame the paths. Keep the narrow jump approaches open.
 for(const [x,z] of [[-12,0],[-10,3],[12,2],[10,-3],[-22,19],[-28,12],
  [-32,1],[-37,5],[-44,-9],[-46,-2],[-34,-20],[-48,0],[-53,-19],
@@ -636,6 +672,7 @@ for(const [x,z] of [[-12,0],[-10,3],[12,2],[10,-3],[-22,19],[-28,12],
  [-1,-36],[17,-36],[25,-35],[-19,14],[-18,10],[30,-16]]) {
   tree(x,z,1.2+rand()*.8,rand()<.28);
   tree(x+2,z+1,.8+rand()*.5);
+  place(district(x,z));
 }
 // Shattered shrine pillars, with climbable broken crowns.
 function pillar(x,z,h) {
@@ -653,7 +690,7 @@ function pillar(x,z,h) {
 }
 for(const args of [[-43,-3,1.6],[-41,-7,3.2],[-42,-12,5.4],
  [-48,5,3],[-33,10,1.6],[-36,10,4.5],[-30,-47,4],[-26,-51,2],
- [-4,-53,2],[4,-53,4],[7,-52,6],[-16,-50,2.8]]) pillar(...args);
+ [-4,-53,2],[4,-53,4],[7,-52,6],[-16,-50,2.8]]) {pillar(...args);place(district(...args))}
 // The sea beacon is visible through notches along the eastern trail.
 const beaconY=floor(62,-19);
 walls.push({x:62,z:-19,r:1.6,y:beaconY+10});
@@ -663,6 +700,7 @@ cyl(62,beaconY+8,-19,2,1.6,.42,brown);
 cyl(62,beaconY+9,-19,1,1,1.8,0xffdf65).material.emissive.setHex(0xff9422);
 cyl(62,beaconY+10.7,-19,0,1.85,1.8,red);
 for(let i=0;i<6;i++)cyl(62+sin(i*pi/3),beaconY+9,-19+cos(i*pi/3),.08,.08,2,brown,6);
+place("coast");
 // A veil of water masks the rear alcove. Foam and falling flecks mark the entrance.
 // A stone span carries the stream over a walkable hollow.
 const span={x:0,z:-48.1,y:12,bottom:10.4,r:5.6,edges:[
@@ -685,6 +723,7 @@ for(let i=0;i<13;i++){
   ball(x,4.18,-49.2,.6,.28+rand()*.45,.7,0xc5f7ee);
 }
 const spray=Array.from({length:38},()=>box(rand()*5-2.5,6,-49.65,.06,.2+rand()*.67,.07,0xf2ffff,falls));
+place("mount");
 for(const [x,z] of [[0,-44],[-39,-8],[-55,-10],[-2,-40],[42,21],[-51,-20]]){
   const y=floor(x,z);
   for(let i=0;i<8;i++){
@@ -693,6 +732,7 @@ for(const [x,z] of [[0,-44],[-39,-8],[-55,-10],[-2,-40],[42,21],[-51,-20]]){
     shard.rotation.z=sin(a)*.45;
     shard.material.emissive.setHex(0x126f87);
   }
+  place(district(x,z));
 }
 // Paired trails of stacked stones lead up from the west and the falls.
 for (const [x,z] of [[-22,-30],[-22,-24],[-17,-23],[-13,-27],[-17,-31],
@@ -702,8 +742,10 @@ for (const [x,z] of [[-22,-30],[-22,-24],[-17,-23],[-13,-27],[-17,-31],
   ball(x,y+.14,z,.48,.2,.38,0x555767);
   ball(x+.06,y+.41,z,.35,.16,.31,0x908b83);
   ball(x,y+.64,z,.21,.13,.18,0xe19347);
+  place(district(x,z));
 }
 const rotor = mill(1, -19, 1.1);
+place("meadow");
 for (const [x, z] of [
   [-3, 10],
   [3, 10],
@@ -721,10 +763,11 @@ for (const [x, z] of [
   if (y>30) {
     box(x,y+2.78,z-.84,.09,.74,1.68,red);
     box(x,y+2.78,z-.36,.10,.75,.23,cream);
-    continue;
+    place(district(x,z));continue;
   }
   box(x + 0.6, y + 2.78, z, 1.2, 0.62, 0.06, red);
   box(x + 0.25, y + 2.78, z, 0.16, 0.63, 0.07, cream);
+  place(district(x,z));
 }
 // South Quay. The central lane runs straight out to the fishing pier.
 // The rooftops step up from the orchard to the harbor bell.
@@ -859,6 +902,7 @@ for(const z of [25,32]){
   }
 }
 
+place("quay");
 // Amberwood wraps around the western end of South Quay. The low ground
 // beneath the stream is shallow enough to wade across.
 const groveStart=platforms.length;
@@ -876,6 +920,9 @@ for(let i=0;i<9;i++){
   ball(x,-3.92,43.22,.72,.45,.81,0xe0f7de);
 }
 const forestGround=platforms.slice(groveStart);
+function groveFloor(x,z){
+  return Math.max(...forestGround.filter(o=>clearance(x,z,o)>0).map(o=>o.y));
+}
 const bark=0x63382d, heartwood=0xe0a062;
 const waterBlue=0x37b9bb;
 const ripples=[];
@@ -934,13 +981,13 @@ function limb(x,z,u,w,y,r=.81){
     {nx:-dz,nz:dx,limit:r*.9},{nx:dz,nz:-dx,limit:r*.9}
   ]});
 }
-// Fallen timber bridges the pool and links the village roofs to the grove.
+// Fallen timber bridges the pool and reaches the eastern approach.
 limb(-31,31,-44,33,2.32,.89);
 limb(-22,25,-29,26,2.15,.82);
 limb(-49,14,-42,19,5.5,.88);
 const autumnCrowns=[];
 function maple(x,z,top,r,tone,hollow=false){
-  const groundY=floor(x,z,0,0);
+  const groundY=groveFloor(x,z);
   const shades=[
     [0xad3724,0xe54c26,0xff8135],[0xce631b,0xff9e23,0xffcf45],
     [0x8b2932,0xc43929,0xed6031]
@@ -1008,7 +1055,7 @@ for(let i=0;i<14;i++){
 // Low saplings frame the clearings without blocking the higher route.
 for(const [x,z] of [[-23,22],[-28,28],[-26,36],[-33,39],[-44,36],[-46,24],
   [-49,19],[-54,35],[-55,26],[-32,21],[-43,21],[-44,16],[-32,16]]){
-  const y=floor(x,z,0,0);
+  const y=groveFloor(x,z);
   if(y<0)continue;
   cyl(x,y+1.85,z,.12,.27,3.7,bark,7);
   walls.push({x,z,y:y+3.7,r:.24,trunk:true});
@@ -1053,7 +1100,7 @@ const foam=Array.from({length:32},(_,i)=>{
 });
 let forestTime=0;
 function animateForest(dt){
-  if(hypot(p.x+39,p.z-29)>65)return;
+  if(hypot(p.x-origin.wood[0]+39,p.z-origin.wood[2]-29)>65)return;
   forestTime+=dt;
   const t=forestTime;
   for(const {crown,x,z,phase} of canopyMotion){
@@ -1088,6 +1135,7 @@ function animateForest(dt){
   });
 }
 
+place("wood");
 // Windward Highlands. The heather trail climbs from the falls, crosses
 // two cuts in the ridge and descends to the lighthouse headland.
 const heathStart=platforms.length;
@@ -1225,6 +1273,7 @@ for(const [x,z] of [[39,-62],[46,-65],[53,-66],[59,-62],[61,-56],[60,-51],
     ball(x+.07*sin(i*4),y+.17+i*.32,z,.57-i*.1,.22,.44-i*.066,i===3?0xffad42:0x827776);
 }
 
+place("heath");
 // West Spire. Narrow shelves break the long western face into climbs.
 // The old summit also connects across the roof of the mountain pass.
 const spireSeed=seed;
@@ -1277,6 +1326,7 @@ const summitY=floor(-29,-33);
 cyl(-29,summitY+1.9,-33,.05,.094,3.8,timber,8);
 for(let i=0;i<9;i++)
   box(-28.85+i*.28,summitY+3.3+.13*sin(i),-33+.12*sin(i*.61),.32,.8-i*.08,.12,i===2?cream:red);
+place("mount");
 // Shell Coast. Two tide-cut galleries below the high trail, separated by
 // a pocket of open sky. All of the sand is above the ocean respawn plane.
 const dune=0xf3cc88,marsh=0x94b545,shale=0x645973;
@@ -1365,11 +1415,11 @@ const caveLights=Array.from({length:2},()=>{
   return glow;
 });
 function lightCaves(){
-  const near=p.x>44 && p.z<32 && p.z>-15 && p.y<5;
+  const near=p.x>44+origin.coast[0] && p.z<32+origin.coast[2] && p.z>-15+origin.coast[2] && p.y<5;
   if(near)crystalSites.sort((a,b)=>a.distanceToSquared(p)-b.distanceToSquared(p));
   caveLights.forEach((glow,i)=>{
-    glow.position.copy(crystalSites[i]);
-    glow.intensity=near?5*(1-T.MathUtils.smoothstep(p.distanceTo(glow.position),3,8)):0;
+    glow.position.copy(crystalSites[i]).sub(glow.parent.position);
+    glow.intensity=near?5*(1-T.MathUtils.smoothstep(p.distanceTo(crystalSites[i]),3,8)):0;
   });
 }
 for(let i=0;i<330;i++){
@@ -1444,10 +1494,11 @@ function surf(x,z,u,v){
 surf(61,28,57,35);surf(57,35,46,39);surf(46,39,38,38);
 surf(69,3,69,8);surf(69,8,60,13);surf(75,-7,68,-4);
 
+place("coast");
 // Mirrorwater, tucked behind West Spire. The shoreline extends past the
 // water rectangle on all four sides, separating the lake from the sea.
 const lakeY=2.8,seaY=-4;
-function inLake(x,z){return x>=-48 && x<=-15 && z>=-77 && z<=-52}
+function inLake(x,z){x-=origin.lake[0];z-=origin.lake[2];return x>=-48 && x<=-15 && z>=-77 && z<=-52}
 function waterLevel(x,z){return inLake(x,z)?lakeY:seaY}
 const lake=mesh(new T.PlaneGeometry(33,25),0x2bbfc1,-31.5,lakeY,-64.5,scene);
 lake.rotation.x=-pi/2;
@@ -1475,7 +1526,7 @@ ridge([[-38,-75],[-34,-75],[-33,-72],[-37,-71]],4.45);
 ridge([[-18,-75],[-14,-75],[-15,-71],[-18,-71]],6.8);
 ridge([[-47,-58],[-43,-60],[-39,-57],[-41,-54]],5.2);
 box(-31.5,-7.2,-64.5,33,1,25,0x559d95);
-box(0,-13,0,360,1,360,0x417f89);
+
 // Two submerged tunnels with an open pool between them. Roof undersides
 // use the same ceiling collision as the sea caves.
 function grotto(x,z,w,d,top,bottom){
@@ -1540,6 +1591,7 @@ for(const [x,z] of [[-34,-54],[-20,-55],[-44,-61],[-18,-65],[-36,-72]]){
     if(i%5===0)ball(u,lakeY+.17,v,.18,.16,.18,0xffb8ad);
   }
 }
+place("lake");
 // Shallow coral gardens below the beaches and the fishing pier.
 for(const [cx,cz] of [[43,47],[57,39],[73,14],[78,-5],[9,50],[-14,49],[-41,49]]){
   for(let i=0;i<42;i++){
@@ -1560,6 +1612,7 @@ for(const [cx,cz] of [[43,47],[57,39],[73,14],[78,-5],[9,50],[-14,49],[-41,49]])
       }
     }
   }
+  place(cx>20?"coast":cx<-20?"wood":"quay");
 }
 const fish=[];
 for(let i=0;i<16;i++){
@@ -1571,6 +1624,225 @@ for(let i=0;i<16;i++){
   for(const side of [-1,1])ball(.19,.04,side*.093,.036,.036,.036,0x25333d,group);
   fish.push(group);
 }
+
+place("lake");
+for(const {offset,dynamic,data} of placements){
+  const [dx,dy,dz]=offset;
+  if(dynamic.length){
+    const group=new T.Group();
+    group.position.set(dx,dy,dz);
+    group.add(...dynamic);
+    scene.add(group);
+  }
+  for(const item of data){
+    item.x+=dx;item.z+=dz;
+    for(const key of ["y","bottom","base","high","low"])if(key in item)item[key]+=dy;
+  }
+}
+placements.length=0;
+for(const site of crystalSites)site.add(new T.Vector3(...origin.coast));
+// A single faceted surface connects the authored districts. The crest has
+// a broad saddle, a steeper western shoulder and a long grassy eastern spur.
+const ease=T.MathUtils.smoothstep, mix=T.MathUtils.lerp;
+// A shallow, fordable outlet between the lake and the western salt marsh.
+function creek(z){
+  const t=T.MathUtils.clamp((z+98)/60,0,1);
+  return {x:-97-55*t+5*sin(t*4*pi),level:2.78-6.8*t,width:2.4+.48*cos(t*6*pi)};
+}
+function relief(x,z){
+  const ripple=sin(x*.087+z*.043)*cos(z*.092)+.4*sin(z*.18-x*.12);
+  const coast=1-Math.pow((Math.abs(x)/148)**3+(Math.abs(z+4)/124)**3,1/3);
+  const shore=coast*119+4*ripple+3*sin(z*.12);
+  const mound=(u,v,w,d)=>Math.exp(-(((x-u)/w)**2+((z-v)/d)**2));
+  let h=3.2+2.2*ripple+2*cos(x*.053+z*.026)
+    +10*mound(-67,27,18,29)+11*mound(64,48,22,19)
+    +14*mound(-78,-48,25,18)+14*mound(57,-76,34,16)
+    +8*mound(87,-28,16,34)+7*mound(-52,89,19,18);
+  const saddle=hypot(Math.max(0,Math.abs(x-3)-31),Math.max(0,Math.abs(z+43)-16));
+  const fold=sin(.17*x+.05*z)*3+cos(.19*z-.07*x)*2;
+  h=mix(h,38.7+.8*ripple,1-ease(saddle+2*ripple+fold,5,55));
+  // Blend down to the walk-in approaches and leave the ravines open.
+  function apron(cx,cz,w,d,level,span){
+    const gap=hypot(Math.max(0,Math.abs(x-cx)-w),Math.max(0,Math.abs(z-cz)-d));
+    h=mix(level,h,ease(gap,0,span));
+  }
+  apron(0,54,20,18,-.04,23);
+  apron(-120,0,18,22,1.3,17);
+  apron(102,-104,23,19,3.7,20);
+  apron(-105,90,21,13,.15,14);
+  apron(0,111,22,11,-.07,16);
+  apron(-92,-112,21,15,3.2,16);
+  apron(123,17,10,24,1.2,16);
+  h=Math.min(h,shore*.58-1);
+  // Dunes run southeast from the quay to the low beach.
+  const beach=z-118+.55*x;
+  if(x>16 && z>25){
+    const strip=ease(x,16,39)*ease(z,25,46);
+    h=mix(h,Math.min(h,Math.max(-12,-2.5-(beach+2*ripple)*.42)),strip);
+  }
+  h=mix(h,-11,ease(x,125,136)*ease(z,-12,9));
+  h=mix(h,-12,ease(z,95,105)*(1-ease(Math.abs(x+103),8,23)));
+  h=mix(h,-12,ease(z,117,124)*(1-ease(Math.abs(x),15,29)));
+  if(x<=-76&&x>=-110&&z<=-100&&z>=-126)h=-12;
+  if(z>=-98 && z<=-38 && x< -80){
+    const stream=creek(z),d=Math.abs(x-stream.x)-stream.width;
+    const bank=stream.level+Math.min(1.4,Math.max(-.46,d*.56));
+    h=mix(bank,h,ease(d,2,9));
+  }
+  return Math.max(-13,h);
+}
+const extent=168,spacing=2,stride=extent*2/spacing+1;
+const heightsGrid=new Float32Array(stride*stride);
+const groundVertices=[],groundColors=[],tint=new T.Color();
+for(let j=0;j<stride;j++)for(let i=0;i<stride;i++)
+  heightsGrid[j*stride+i]=relief(i*spacing-extent,j*spacing-extent);
+function facet(a,b,c){
+  const h=(heightsGrid[a]+heightsGrid[b]+heightsGrid[c])/3;
+  if(h< -12.9)return;
+  const x=(a%stride)*spacing-extent,z=Math.floor(a/stride)*spacing-extent;
+  const grade=Math.max(Math.abs(heightsGrid[a]-heightsGrid[b]),Math.abs(heightsGrid[a]-heightsGrid[c]))/spacing;
+  const gold=x>51&&z< -27 || x< -53&&z>51;
+  const sand=h<-.35 || (x>24&&z>105-.55*x&&h<2.5);
+  tint.setHex(sand?0xf0c584:grade>1.07?0x877676:h>26?0x76ae75:gold?0xc0bf53:0x94c956);
+  tint.multiplyScalar(.93+.055*sin(x*.29+z*.17)+rand()*.09);
+  for(const n of [a,b,c]){
+    groundVertices.push((n%stride)*spacing-extent,heightsGrid[n],Math.floor(n/stride)*spacing-extent);
+    groundColors.push(tint.r,tint.g,tint.b);
+  }
+}
+for(let j=0;j<stride-1;j++)for(let i=0;i<stride-1;i++){
+  const n=j*stride+i;
+  facet(n,n+stride,n+1);facet(n+stride+1,n+1,n+stride);
+}
+function coloredSurface(vertices,colors){
+  const g=new T.BufferGeometry();
+  g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+  g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  g.computeVertexNormals();
+  const surface=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,flatShading:true}));
+  surface.receiveShadow=true;
+  scene.add(surface);
+  vertices.length=colors.length=0;
+  return surface;
+}
+coloredSurface(groundVertices,groundColors);
+const current=[],currentColors=[];
+for(let z=-98;z< -38;z+=2){
+  const a=creek(z),b=creek(z+2);
+  for(const side of [-1,1]){
+    const u=a.x+side*(a.width+.7),v=b.x+side*(b.width+.7);
+    for(const point of [[a.x,a.level,z],[b.x,b.level,z+2],[u,a.level,z],
+      [u,a.level,z],[b.x,b.level,z+2],[v,b.level,z+2]]){
+      current.push(...point);
+      tint.setHex(point[0]===u||point[0]===v?0x77dfce:0x2abdc1);
+      currentColors.push(tint.r,tint.g,tint.b);
+    }
+  }
+}
+coloredSurface(current,currentColors).material.side=T.DoubleSide;
+terrain=(x,z)=>{
+  const u=(x+extent)/spacing,v=(z+extent)/spacing;
+  const i=Math.floor(u),j=Math.floor(v);
+  if(i<0||j<0||i>=stride-1||j>=stride-1)return -13;
+  const a=u-i,b=v-j,n=j*stride+i,g=heightsGrid;
+  return a+b<=1 ? g[n]*(1-a-b)+a*g[n+1]+b*g[n+stride] :
+    g[n+stride+1]*(a+b-1)+(1-a)*g[n+stride]+(1-b)*g[n+1];
+};
+
+// Low passes between the ridgelines, marked with worn, winding tracks.
+const routes=[
+  [[0,104],[1,96],[5,86],[-1,75],[1,68]],
+  [[-17,106],[-33,99],[-50,102],[-69,97],[-88,90]],
+  [[-16,64],[-39,70],[-53,66],[-70,74],[-89,85]],
+  [[-106,74],[-100,55],[-110,36],[-115,18]],
+  [[-115,-15],[-113,-36],[-124,-61],[-112,-85],[-102,-96]],
+  [[-76,-98],[-50,-84],[-42,-76],[-24,-59]],
+  [[-17,43],[-30,36],[-37,23],[-24,13],[-10,1],[-7,-19]],
+  [[16,53],[37,45],[45,27],[63,12],[89,21],[110,26]],
+  [[37,45],[32,21],[41,5],[36,-14],[24,-22]],
+  [[102,9],[113,-19],[105,-48],[114,-65],[112,-84]],
+  [[77,-106],[63,-101],[42,-88],[28,-72],[20,-51]],
+  [[22,106],[44,89],[59,86],[83,69],[100,50],[119,45]]
+];
+const tracks=[],trackColors=[],trailPoints=[];
+const trailGrid=new Set();
+const trailKey=(x,z)=>Math.round(x)*1024+Math.round(z);
+for(const route of routes){
+  const curve=new T.CatmullRomCurve3(route.map(([x,z])=>new T.Vector3(x,0,z)));
+  const count=Math.ceil(curve.getLength()*2);
+  let last;
+  for(const [i,q] of curve.getSpacedPoints(count).entries()){
+    const {x,z}=q,dir=curve.getTangentAt(i/count);
+    trailPoints.push(q);
+    for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)trailGrid.add(trailKey(x+u,z+v));
+    const row=[];
+    for(let j=-3;j<=3;j++){
+      const w=j*(.4+.05*sin(i*.12)+rand()*.055);
+      const u=x-dir.z*w,v=z+dir.x*w;
+      row.push([u,terrain(u,v)+.054,v]);
+    }
+    if(last)for(let k=0;k<6;k++){
+      tint.setHex(k===0||k===5?0xc3c061:0xe1b86e).multiplyScalar(.94+rand()*.11);
+      for(const vertex of [last[k],row[k],row[k+1],last[k],row[k+1],last[k+1]]){
+        tracks.push(...vertex);trackColors.push(tint.r,tint.g,tint.b);
+      }
+    }
+    last=row;
+  }
+}
+coloredSurface(tracks,trackColors).material.side=T.DoubleSide;
+function openGround(x,z){
+  const h=terrain(x,z);
+  if(z>=-98&&z<=-38&&Math.abs(x-creek(z).x)<5)return false;
+  return h>.2 && floor(x,z,1)===h && !trailPoints.some(q=>Math.abs(x-q.x)<2.5&&Math.abs(z-q.z)<2.5);
+}
+// Basalt buttresses break up the steeper faces between the switchbacks.
+for(let i=0;i<55;i++){
+  const a=i*2.4,r=44+rand()*14;
+  const x=3+1.26*r*cos(a),z=-43+r*sin(a);
+  const y=terrain(x,z);
+  if(y<8||y>34||!openGround(x,z))continue;
+  const size=2+rand()*2.3;
+  if(trailPoints.some(q=>hypot(q.x-x,q.z-z)<size+1.6))continue;
+  land(x,z,y+size*.86,size,size*.84,a);
+}
+for(let i=0;i<115;i++){
+  const cx=rand()*272-136,cz=rand()*226-113;
+  if((Math.abs(cx)<12&&cz>0) || !openGround(cx,cz))continue;
+  for(let j=0;j<4;j++){
+    const x=cx+rand()*13-6,z=cz+rand()*13-6;
+    if(!openGround(x,z))continue;
+    const size=1+rand()*1.25;
+    if(j===0 || terrain(x,z)>32){
+      const y=terrain(x,z);
+      land(x,z,y+size*.82,size*1.55,size*1.16);
+    }else tree(x,z,size,x< -45&&z>16 || rand()<.17);
+  }
+}
+// Wind bends the blade tips in the vertex shader, with no per-frame CPU work.
+const blades=[],bladeColors=[];
+for(let i=0;i<19000;i++){
+  const x=rand()*286-143,z=rand()*242-121,y=terrain(x,z);
+  if(y<0||y>36||floor(x,z)!==y)continue;
+  if(z>=-98&&z<=-38&&Math.abs(x-creek(z).x)<3)continue;
+  if(trailGrid.has(trailKey(x,z)))continue;
+  const h=.17+rand()*.49;
+  tint.setHex(x>50&&z<0?0xffdd78:rand()<.48?0xbade50:0x659d36);
+  for(let j=-1;j<=1;j++){
+    const u=x+j*.14;
+    blades.push(u-.09,y-.1,z,u+.09,y-.1,z,u+j*.16,y+h,z+.08);
+    for(let k=0;k<3;k++)bladeColors.push(tint.r,tint.g,tint.b);
+  }
+}
+trailGrid.clear();
+trailPoints.length=0;
+const wind={value:0},grassland=coloredSurface(blades,bladeColors);
+grassland.material.side=T.DoubleSide;
+grassland.material.onBeforeCompile=shader=>{
+  shader.uniforms.wind=wind;
+  shader.vertexShader="uniform float wind;\n"+shader.vertexShader.replace("#include <begin_vertex>",
+    "#include <begin_vertex>\n if(gl_VertexID%3==2) transformed.x+=.17*sin(wind+position.z*.44+position.x*.29);");
+};
 
 const overheads=platforms.filter(o=>o.bottom!==undefined);
 
@@ -1616,6 +1888,22 @@ const passages=[
   ["eastDive","Crystal swim",[-29,-65],[-21,-65],-5,1.9],
   ["hollow","Hollow trunk",[-45,32],[-49,32],1.6,1.55]
 ];
+const districts={
+  meadow:["mill"],quay:["market","bell","pier"],wood:["maples","timber","ring","hollow"],
+  shrine:["columns"],mount:["peak","saddle","veil","ice"],lake:["pool","falls","westDive","eastDive"],
+  heath:["gorge"],coast:["beacon","beach","cove","shell","blue"]
+};
+for(const row of [...overlooks,...places,...passages]){
+  const id=row[0], region=origin[id]?id:Object.keys(districts).find(k=>districts[k].includes(id));
+  const [dx,dy,dz]=origin[region];
+  if(Array.isArray(row[2])){
+    for(const point of [row[2],row[3]]){point[0]+=dx;point[1]+=dz}
+  }else{
+    row[2]+=dx;row[3]+=dz;
+    if(origin[id]){row[5]+=dx;row[6]+=dz}
+  }
+  row[4]+=dy;
+}
 const sights=[];
 for(const [id,,x,z,y] of overlooks){
   const marker=new T.Group();
@@ -1786,7 +2074,7 @@ function swim(dt,dx,dz,dive){
     p.x+=v.x*dt;p.z+=v.z*dt;
     // The outer current holds swimmers inside the coastal shelf.
     const distance=hypot(p.x,p.z);
-    if(distance>94){p.x*=94/distance;p.z*=94/distance}
+    if(distance>202){p.x*=202/distance;p.z*=202/distance}
     for(const o of platforms){
       if(o.branch || Math.abs(p.x-o.x)>o.r+.4 || Math.abs(p.z-o.z)>o.r+.4 ||
         heightAt(o,p.x,p.z)<=p.y || (o.bottom!==undefined && p.y+2<=o.bottom))continue;
@@ -1870,7 +2158,7 @@ const keys = new Set(),
   target = new T.Vector3();
 let cameraMode = "free", facing = 0;
 let yaw = 0,
-  pitch = -0.08,
+  pitch = -0.09,
   ground = true,
   jumps = 0,
   grace = 0,
@@ -1878,7 +2166,8 @@ let yaw = 0,
   long = false,
   step = 0;
 let pullUp = null;
-let safe = new T.Vector3(0, 0, 18);
+const homePoint=new T.Vector3(3,floor(3,90),90);
+const safe=homePoint.clone();
 function reset(home) {
   swimming=surfacing=diveLocked=false;
   returnPath.length=0;
@@ -1888,9 +2177,9 @@ function reset(home) {
   stamina.current=stamina.max;
   pullUp = null;
   if (home) {
-    safe.set(0, 0, 18);
+    safe.copy(homePoint);
     yaw = 0;
-    pitch = -0.08;
+    pitch = -0.09;
     fox.rotation.y = facing = 0;
   }
   lastKick=null;
@@ -2148,7 +2437,7 @@ function move(dt) {
     if (ground && o.tileStep && o.y <= p.y+.17) continue;
     if (o.bottom && p.y+2<=o.bottom) continue;
     // A sloping face meets its crest before the player center clears the seam.
-    const stepUp=ground && o.gx!==undefined ? .4 : .001;
+    const stepUp=ground ? (o.gx!==undefined ? .4 : .12) : .001;
     if (heightAt(o,p.x,p.z)<=p.y+stepUp) continue;
     if (Math.abs(p.x-o.x)>o.r+.32 || Math.abs(p.z-o.z)>o.r+.32) continue;
     if (o.edges) {
@@ -2368,7 +2657,8 @@ function survey(){
 // Field map. Sample the same footprints used by movement, so the shoreline,
 // lakes, cliffs and islets stay aligned with the playable world.
 const sheet=byId("chart"), pen=sheet.getContext("2d");
-const X=x=>552+x*6.1, Y=z=>552+z*6.1;
+const mapScale=2.88,mapCenterX=625,mapCenterY=475;
+const X=x=>mapCenterX+x*mapScale, Y=z=>mapCenterY+z*mapScale;
 const mapInk="#513925",russet="#9c462c",blue="#377675",ochre="#bd8037";
 const handwriting='"Bradley Hand","Segoe Print","Comic Sans MS",cursive';
 function mapStroke(path,fill=null,color=mapInk,width=1.8){
@@ -2463,7 +2753,7 @@ async function sampleIsland(){
     const north=Math.max(0,Math.ceil(Y(o.z-o.r)/2));
     const south=Math.min(chartHeight-1,Math.floor(Y(o.z+o.r)/2));
     for(let j=north;j<=south;j++)for(let i=left;i<=right;i++){
-      const x=(i*2-552)/6.1,z=(j*2-552)/6.1,k=j*chartWidth+i;
+      const x=(i*2-mapCenterX)/mapScale,z=(j*2-mapCenterY)/mapScale,k=j*chartWidth+i;
       const h=heightAt(o,x,z);
       if(h>heights[k] && clearance(x,z,o)>0)heights[k]=h;
     }
@@ -2472,9 +2762,8 @@ async function sampleIsland(){
   for(let j=0;j<chartHeight;j++){
     if(performance.now()>deadline){await yieldMapTask();deadline=performance.now()+3}
     for(let i=0;i<chartWidth;i++){
-      const x=(i*2-552)/6.1,z=(j*2-552)/6.1;
-      if(x< -62||x>78||z< -84||z>54)continue;
-      const h=heights[j*chartWidth+i];
+      const x=(i*2-mapCenterX)/mapScale,z=(j*2-mapCenterY)/mapScale;
+      const h=Math.max(heights[j*chartWidth+i],terrain(x,z));
       const water=inLake(x,z)&&h<lakeY;
       if(h< -4&&!water)continue;
       let nearest=Infinity,region;
@@ -2483,8 +2772,8 @@ async function sampleIsland(){
         if(d<nearest){nearest=d;region=id}
       }
       if(inLake(x,z))region="lake";
-      if(x>42&&z> -26)region="coast";
-      if(z>20&&x> -23&&x<23)region="quay";
+      if(x>120&&z> -16)region="coast";
+      if(z>96&&Math.abs(x)<24)region="quay";
       cells[j*chartWidth+i]={h,water,region};
     }
   }
@@ -2527,7 +2816,7 @@ function drawTerrain(found){
     const edge=adjacent.some(a=>!a);
     if(edge){data.data.set([83,69,45,243],j);continue}
     if(!found.has(region))continue;
-    const color=water?[85,163,175]:h>22?[242,240,218]:h<0?[235,190,115]:colors[region];
+    const color=water?[85,163,175]:h>54?[242,240,218]:h<0?[235,190,115]:colors[region];
     const line=adjacent.some(a=>a.water!==water||Math.floor(a.h/4)!==Math.floor(h/4));
     const shade=sin(i*i*.23)*9+cos(i/67)*4+Math.min(12,h)*1.5;
     data.data.set(line?[93,77,53,120]:[color[0]+shade,color[1]+shade,color[2]+shade,185],j);
@@ -2555,22 +2844,26 @@ function drawChart(found){
     local(x,y,1,()=>{pen.globalAlpha=.55;symbol("lake")});
   }
   for(const [x,z,kind,s] of [
-    [-46,35,"tree",.57],[-31,35,"tree",.5],[-48,23,"tree",.67],[-28,24,"tree",.62],
-    [-39,20,"tree",.72],[-44,27,"tree",.42],[-36,38,"tree",.45],[-24,30,"tree",.37],
-    [-46,-13,"pine",.95],[-48,-16,"pine",.78],[-36,-18,"pine",.85],[-32,-12,"pine",.8],
-    [-27,-7,"pine",.9],[-18,6,"pine",.85],[-10,12,"tree",.61],[12,13,"pine",1],
-    [18,9,"pine",.71],[23,-4,"pine",.8],[26,-9,"pine",.63],
-    [-45,-64,"pine",.9],[-40,-71,"pine",.8],[-21,-72,"pine",.8],[-22,-69,"pine",.8],
-    [-18,-36,"peak",.78],[-21,-27,"peak",.64],[-3,-37,"peak",.8],[6,-41,"peak",.52],
-    [15,-36,"peak",.55],[55,-51,"peak",.54],[45,-56,"peak",.6],[25,-58,"peak",.47]
+    [-116,75,"tree",.68],[-94,86,"tree",.57],[-83,97,"tree",.46],[-89,70,"tree",.47],
+    [-127,-8,"pine",.95],[-118,-14,"pine",.78],[-99,14,"pine",.85],[-94,9,"pine",.8],
+    [-76,32,"pine",.9],[-69,42,"pine",.85],[-22,64,"tree",.61],[31,58,"pine",1],
+    [56,44,"pine",.71],[72,25,"pine",.8],[81,37,"pine",.63],
+    [-108,-106,"pine",.9],[-110,-115,"pine",.8],[-73,-110,"pine",.8],[-68,-105,"pine",.8],
+    [-33,-24,"peak",.78],[-15,-29,"peak",.64],[11,-39,"peak",.8],[21,-45,"peak",.52],
+    [30,-25,"peak",.55],[116,-105,"peak",.54],[106,-110,"peak",.6],[86,-112,"peak",.47]
   ]){
     const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
     if(cell && found.has(cell.region))local(X(x),Y(z),s,()=>symbol(kind));
   }
-  if(found.has("wood"))mapStroke("M327 688 C350 728 294 744 330 809",null,blue,4);
+  if(found.has("lake")){
+    const line=new Path2D();
+    for(let z=-98;z<=-38;z+=2)line.lineTo(X(creek(z).x),Y(z));
+    pen.strokeStyle=blue;pen.lineWidth=3;pen.stroke(line);
+  }
+  if(found.has("wood"))mapStroke("M326 717 Q320 743 328 775",null,blue,4);
   if(found.has("quay")){
-    mapStroke("M551 652L553 728 563 793 M459 725L631 723",null,"#aa7248",3);
-    for(const x of [-14,-7,7,15])local(X(x),Y(25),.46,()=>symbol("village"));
+    mapStroke("M625 755L625 846 M579 797L671 797",null,"#aa7248",3);
+    for(const x of [-14,-7,7,15])local(X(x),Y(107),.38,()=>symbol("village"));
   }
   for(const [id,name,a,b] of passages){
     const complete=found.has("trail:"+id);
@@ -2583,10 +2876,10 @@ function drawChart(found){
       local(X(x),Y(z),1,()=>mapStroke("M-6 3Q-5-12 0-9Q6-8 6 3Z",russet,"#ffecc3",1.5));
   }
   const offsets={
-    mill:[4,24],market:[-52,-36],bell:[62,10],pier:[0,27],maples:[-6,-42],
-    timber:[-3,54],columns:[-45,24],peak:[-42,-52],saddle:[6,24],
-    pool:[-76,28],falls:[38,-29],gorge:[5,26],beacon:[13,26],beach:[10,28],
-    veil:[57,-4],ring:[-80,25],cove:[71,41]
+    mill:[4,24],market:[-52,-36],bell:[74,6],pier:[0,27],maples:[-6,-42],
+    timber:[-3,54],columns:[-11,39],peak:[-53,-52],saddle:[55,28],
+    pool:[-71,30],falls:[48,-34],gorge:[5,26],beacon:[-54,-48],beach:[10,28],
+    veil:[75,-19],ring:[-66,32],cove:[48,29]
   };
   for(const [id,name,x,z, , ,kind] of places){
     if(!found.has("site:"+id))continue;
@@ -2598,7 +2891,7 @@ function drawChart(found){
     if(!found.has(id))continue;
     local(X(x),Y(z),.66,()=>mapStroke("M0-10L3-3 10 0 3 3 0 10 -3 3 -10 0 -3-3Z","#e4a839",mapInk));
   }
-  for(const [id,name,x,y] of [["heath","Windward Highlands",813,112],["coast","Shell Coast",817,622],["meadow","Millfields",556,597]]){
+  for(const [id,name,x,y] of [["heath","Windward Highlands",911,109],["coast","Shell Coast",962,595],["meadow","Millfields",625,677]]){
     if(found.has(id))words(name,x,y,"italic bold 25px Georgia",mapInk,"center",4);
   }
   // Cartouche, compass and the fox's notes stay in the margins.
@@ -2623,10 +2916,10 @@ function drawChart(found){
   });
   const notes=[...found].filter(k=>k.startsWith("trail:")).map(k=>passages.find(a=>"trail:"+a[0]===k)).filter(Boolean);
   if(notes.length){
-    words("Shortcuts",52,374,"italic bold 25px Georgia",russet,"left");
-    mapStroke("M50 382Q104 379 160 384",null,russet,1.2);
+    words("Shortcuts",38,378,"italic bold 25px Georgia",russet,"left");
+    mapStroke("M38 386Q94 382 150 387",null,russet,1.2);
     notes.forEach(([id,name,a,b],i)=>{
-      words((i+1)+". "+name,52,414+i*29,"18px "+handwriting,mapInk,"left");
+      words((i+1)+". "+name,38,414+i*29,"18px "+handwriting,mapInk,"left");
       words(String(i+1),X((a[0]+b[0])/2)+14,Y((a[1]+b[1])/2)+3,"bold 17px Georgia",russet,"center",3);
     });
   }
@@ -2795,6 +3088,7 @@ function frame(now) {
   if(reading){last=now;readMap(now);requestAnimationFrame(frame);return}
   if (panel.open) { last = now; requestAnimationFrame(frame); return; }
   const elapsed = Math.min((now - last) / 1000, 0.08);
+  wind.value=now*.0024;
   animateForest(elapsed);
   lag += elapsed;
   last = now;
@@ -2853,10 +3147,12 @@ function frame(now) {
   sky.visible=!underwater;
   scene.background.setHex(underwater?0x20798b:0xffefd1);
   scene.fog.color.setHex(underwater?0x20798b:0xffefda);
-  scene.fog.density=underwater ? .064 : .014-.007*T.MathUtils.smoothstep(camera.position.y,9,29);
+  scene.fog.density=underwater ? .064 : .0068-.0039*T.MathUtils.smoothstep(camera.position.y,12,65);
   lake.material.opacity=underwater ? .41 : submerged ? .14 : .73;
   sea.material.opacity=underwater ? .41 : submerged ? .14 : .91;
   sky.position.copy(camera.position);
+  sun.target.position.copy(p);
+  sun.position.copy(p).add(sunlight);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

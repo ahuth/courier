@@ -15,6 +15,7 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [x] Coastal cliffs with sea caves, isolated beaches and precarious trails
 - [x] Lake and waterfalls with swimming, diving and underwater caves. Diving drains the same stamina pool as climbing. The fox automatically surfaces when stamina runs out.
 - [x] A static, illustrated field map drawn from the satchel with M. Brass sights reveal terrain, visits add landmarks, and traversing secret passages traces shortcuts. Save the journal locally. No minimap or live location marker.
+- [x] Spread out the eight districts around a taller West Spire. Connect them with rolling meadows, winding trails, rocky foothills, a western stream and coastal dunes. Keep the fox’s speed and local jump distances unchanged.
 - [ ] Optional timed deliveries that reward learning routes. Keep free exploration untimed.
 - [ ] Bring back a form of collectible once it serves exploration.
 - [ ] NPCs and conversation. Let the mechanics guide any story later.
