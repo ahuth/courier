@@ -15,7 +15,7 @@
       }
       canvas {
         display: block;
-        cursor: grab;
+        cursor: crosshair;
       }
       canvas:active {
         cursor: grabbing;
@@ -136,7 +136,7 @@
       <div><kbd>Space</kbd> Jump ×2</div>
       <div><kbd>Shift</kbd> Crouch</div>
       <div><kbd>Shift + Space</kbd> Long jump</div>
-      <div><kbd>Drag</kbd> Look</div>
+      <div id="look"><kbd>Click</kbd> Mouse look</div>
       <div><kbd>R</kbd> Reset</div>
     </footer>
     <!-- Edit the game here. Inline modules run after the library below loads. -->
@@ -573,13 +573,37 @@ onkeydown = (e) => {
   if (e.code === "KeyR") reset(true);
 };
 onkeyup = (e) => keys.delete(e.code);
-onblur = () => keys.clear();
-onpointermove = (e) => {
-  if (e.buttons & 1) {
-    yaw -= e.movementX * 0.005;
-    pitch = T.MathUtils.clamp(pitch + e.movementY * 0.005, -0.08, 1.18);
+const canvas = renderer.domElement;
+const lookHint = document.getElementById("look");
+const locked = () => document.pointerLockElement === canvas;
+function clearInput() {
+  keys.clear();
+  buffer = 0;
+}
+onblur = clearInput;
+function dragFallback() {
+  lookHint.innerHTML = "<kbd>Drag</kbd> Look";
+}
+canvas.onclick = async () => {
+  if (locked()) return;
+  try {
+    await canvas.requestPointerLock();
+  } catch {
+    dragFallback();
   }
 };
+document.addEventListener("pointerlockerror", dragFallback);
+document.addEventListener("pointerlockchange", () => {
+  if (!locked()) clearInput();
+  lookHint.innerHTML = locked()
+    ? "<kbd>Esc</kbd> Release mouse"
+    : "<kbd>Click</kbd> Mouse look";
+});
+document.addEventListener("mousemove", (e) => {
+  if (!locked() && !(e.buttons & 1)) return;
+  yaw -= e.movementX * 0.0028;
+  pitch = T.MathUtils.clamp(pitch + e.movementY * 0.0028, -0.16, 1.18);
+});
 const down = (k) => Number(keys.has(k));
 function move(dt) {
   yaw += (down("ArrowLeft") - down("ArrowRight")) * dt * 2.3;
@@ -597,8 +621,8 @@ function move(dt) {
     ground = false;
     if (first && crouch) {
       long = true;
-      v.x = 15.5 * (dx || (!a && !b ? -sin(fox.rotation.y) : 0));
-      v.z = 15.5 * (dz || (!a && !b ? -cos(fox.rotation.y) : 0));
+      v.x = 15.5 * (dx || (!a && !b ? -sin(yaw) : 0));
+      v.z = 15.5 * (dz || (!a && !b ? -cos(yaw) : 0));
       v.y = 9.6;
     } else v.y = first ? 11 : 10.2;
   }
@@ -633,20 +657,18 @@ function move(dt) {
     if (floor(p.x, p.z, -0.65) === y) safe.copy(p);
   }
   if (p.y < -3.6) reset(false);
-  if (a || b)
-    fox.rotation.y +=
-      Math.atan2(
-        sin(Math.atan2(-dx, -dz) - fox.rotation.y),
-        cos(Math.atan2(-dx, -dz) - fox.rotation.y),
-      ) *
-      (1 - Math.exp(-19 * dt));
+  // Camera heading controls facing. Movement only changes velocity.
+  fox.rotation.y = yaw;
   const run = hypot(v.x, v.z);
   step += dt * run * 2.25;
   fox.scale.y += ((ground && crouch ? 0.58 : 1) - fox.scale.y) * dt * 20;
+  const sideways = v.x * cos(yaw) - v.z * sin(yaw);
+  const forward = -v.x * sin(yaw) - v.z * cos(yaw);
   legs.forEach((leg, i) => {
     const swing =
       (ground ? sin(step) * Math.min(run / 7, 1) : 0.8) * (i ? 1 : -1);
-    leg.position.z = swing * 0.24;
+    leg.position.x = (i ? 1 : -1) * 0.19 - swing * 0.12 * sideways / Math.max(run, 1);
+    leg.position.z = swing * 0.24 * forward / Math.max(run, 1);
     leg.position.y = 0.245 + Math.abs(swing) * 0.102;
     arms[i].position.z = -swing * 0.18;
   });
