@@ -884,8 +884,10 @@ let yaw = 0,
   buffer = 0,
   long = false,
   step = 0;
+let pullUp = null;
 let safe = new T.Vector3(0, 0, 18);
 function reset(home) {
+  pullUp = null;
   if (home) {
     safe.set(0, 0, 18);
     yaw = 0;
@@ -1083,6 +1085,7 @@ function move(dt) {
   const canKick = contact && (!lastKick ||
     contact.nx*lastKick.nx + contact.nz*lastKick.nz < 0.5);
   if (buffer > 0 && canKick) {
+    pullUp=null;
     lastKick=contact;
     v.set(contact.nx*10.8,11.6,contact.nz*10.8);
     facing=Math.atan2(-contact.nx,-contact.nz);
@@ -1093,6 +1096,7 @@ function move(dt) {
     long=false;
     contact=null;
   } else if (buffer > 0 && (grace > 0 || jumps < 2)) {
+    pullUp=null;
     const first = grace > 0;
     jumps = first ? 1 : 2;
     buffer = grace = 0;
@@ -1117,8 +1121,8 @@ function move(dt) {
   // Keep contact at rest, but let outward input release immediately.
   let hit=null;
   function touch(o,nx,nz) {
-    if(o.trunk || o.y-p.y<.55 || dx*nx+dz*nz>.18) return;
-    if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz};
+    if(o.trunk || (!o.edges && o.y-p.y<.55) || dx*nx+dz*nz>.18) return;
+    if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz,surface:o};
   }
   for (const o of obstacles) {
     if (ground && o.tileStep && o.y <= p.y+.17) continue;
@@ -1147,6 +1151,40 @@ function move(dt) {
   }
   v.y -= 30 * dt;
   contact = !ground && !kickTime ? hit : null;
+  // Keep the normal jump arc and horizontal momentum when we can clear
+  // the lip. Only assist a near miss with a short upward pull.
+  if (contact?.surface.edges) {
+    const {surface,nx,nz}=contact;
+    const rise=surface.y-p.y;
+    const apex=Math.max(0,v.y)**2/60;
+    const pushing=dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
+    if (rise<=apex+.8 && (pushing || pullUp || v.y>0)) {
+      if (!pullUp && pushing && v.y<=2 && rise>apex && rise<=.8) {
+        const x=p.x-nx*.65, z=p.z-nz*.65;
+        if (clearance(x,z,surface)>.05 && floor(x,z,.28,surface.y+2)<=surface.y+.17 &&
+            !walls.some(w=>w.y>surface.y && dist(x,z,w)<w.r+.28) &&
+            !(surface.y<span.bottom && surface.y+2>span.bottom && clearance(x,z,span)>-.28)) {
+          pullUp={nx,nz,time:.32};
+          v.y=Math.sqrt(60*(rise+.09));
+          long=false;
+        }
+      }
+      if (pullUp || rise<=apex || v.y>0) contact=null;
+    }
+    // While rising toward a reachable roof, leave the second jump available.
+    if (rise<.55 || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45))
+      contact=null;
+  }
+  if (pullUp) {
+    const {nx,nz}=pullUp;
+    pullUp.time-=dt;
+    if (pullUp.time<=0 || dx*nx+dz*nz>.2) pullUp=null;
+    else {
+      const assist=Math.max(0,5+v.x*nx+v.z*nz);
+      v.x-=nx*assist;
+      v.z-=nz*assist;
+    }
+  }
   if(contact) v.y=Math.max(v.y,-2.65);
   if (p.y+2<=span.bottom && clearance(p.x,p.z,span)>-.28)
     v.y=Math.min(v.y,(span.bottom-2-p.y)/dt);
@@ -1154,6 +1192,7 @@ function move(dt) {
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
   if (ground) {
+    pullUp=null;
     lastKick=null;
     contact=null;
     kickTime=0;
@@ -1186,6 +1225,15 @@ function move(dt) {
     arms[i].position.z = -swing * 0.18;
   });
   wallEffects(dt);
+  const tuck=pullUp ? sin(pi*pullUp.time/.32) : 0;
+  pose.rotation.x=-.32*tuck;
+  arms[0].position.y=.76+.39*tuck;
+  for(const arm of arms) {
+    arm.rotation.x=-1.35*tuck;
+    arm.position.z-=.24*tuck;
+  }
+  arms[1].position.y+=.39*tuck;
+  legs[0].position.y+=.26*tuck;
   tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
   shadow.position.set(p.x, floor(p.x, p.z, 0, p.y+2) + 0.05, p.z);
