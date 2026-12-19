@@ -2605,7 +2605,8 @@ function move(dt) {
 }
 // Progress belongs to this browser. Keep a separate record of ink the
 // player has seen so discoveries survive a reload before opening the map.
-const journalKey="amberwind.journal.v1";
+// Keep the old layout's discoveries separate from this island.
+const journalKey="amberwind.journal.v2";
 const known=new Set(),inked=new Set();
 try {
   const saved=JSON.parse(localStorage.getItem(journalKey));
@@ -2776,7 +2777,9 @@ async function sampleIsland(){
       if(inLake(x,z))region="lake";
       if(x>120&&z> -16)region="coast";
       if(z>96&&Math.abs(x)<24)region="quay";
-      cells[j*chartWidth+i]={h,water,region};
+      // Sketch the immediate surroundings without claiming either nearby survey.
+      const start=hypot(x-homePoint.x,z-homePoint.z)<17+sin(x*.4)+cos(z*.5);
+      cells[j*chartWidth+i]={h,water,region,start};
     }
   }
   return cells;
@@ -2812,7 +2815,7 @@ function drawTerrain(found){
     lake:[115,166,140],mount:[150,145,143],heath:[201,177,84],coast:[158,183,108],shrine:[118,156,98]};
   for(let i=0;i<geography.length;i++){
     const cell=geography[i],j=i*4;
-    if(!cell||!found.has(cell.region))continue;
+    if(!cell||(!cell.start&&!found.has(cell.region)))continue;
     const {h,region,water}=cell;
     const adjacent=[geography[i-1],geography[i+1],geography[i-chartWidth],geography[i+chartWidth]];
     const edge=adjacent.some(a=>!a);
