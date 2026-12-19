@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Amberwind Isle</title>
+    <title>Amberwind Isles</title>
     <style>
       body {
         margin: 0;
@@ -129,7 +129,7 @@
       <div id="beneath"><span id="mapTip"></span><button id="foldMap"><kbd id="closeKey">M</kbd> Fold map</button></div>
     </section>
     <dialog id="panel" aria-labelledby="title">
-      <h1 id="title">Amberwind Isle</h1>
+      <h1 id="title">Amberwind Isles</h1>
       <button id="resetProgress">Reset progress…</button>
       <h2>Controls</h2>
       <label>Camera mode
@@ -163,8 +163,10 @@
 const T = window.ThreeLib;
 const { mergeGeometries } = T;
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(57, 1, 0.07, 620);
+  camera = new T.PerspectiveCamera(57, 1, 0.07, 2400);
 const renderer = new T.WebGLRenderer({ antialias: true });
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 document.body.append(renderer.domElement);
 function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
@@ -174,24 +176,70 @@ function resize() {
 }
 resize();
 window.onresize = resize;
-scene.background = new T.Color(0xffefd1);
-scene.fog = new T.FogExp2(0xffefda, 0.014);
+const skyHorizonColor = new T.Color(0xf7e7c8);
+scene.background = skyHorizonColor.clone();
+scene.fog = new T.FogExp2(0xf7e7c8, 0.0055);
+const sunlight = new T.Vector3(-64, 100, 41);
+const sunDir = sunlight.clone().normalize();
+const skyUniforms = {
+  uTime: { value: 0 },
+  uSunDir: { value: sunDir },
+};
 const sky = new T.Mesh(
-  new T.SphereGeometry(560, 32, 24),
+  new T.SphereGeometry(2100, 40, 28),
   new T.ShaderMaterial({
     side: T.BackSide,
     depthWrite: false,
-    vertexShader:
-      "varying float h; void main(){h=position.y/560.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader:
-      "varying float h; void main(){gl_FragColor=vec4(mix(vec3(1.,.89,.68),vec3(.12,.61,.96),smoothstep(-.09,.47,h)),1.);\n#include <colorspace_fragment>\n}",
+    uniforms: skyUniforms,
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      varying vec3 vDir;
+      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      float noise(vec2 p){
+        vec2 i=floor(p),f=fract(p);
+        f=f*f*(3.0-2.0*f);
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y);
+      }
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        vec3 horizon = vec3(0.97, 0.90, 0.76);
+        vec3 midSky  = vec3(0.42, 0.77, 0.93);
+        vec3 zenith  = vec3(0.14, 0.47, 0.84);
+        vec3 seaMist = vec3(0.76, 0.88, 0.87);
+        vec3 col = mix(horizon, midSky, smoothstep(-0.02, 0.24, h));
+        col = mix(col, zenith, smoothstep(0.20, 0.78, h));
+        col = mix(seaMist, col, smoothstep(-0.14, 0.015, h));
+        // Warm atmospheric glow around the sun and a stylized sun disc
+        float sDot = max(dot(d, uSunDir), 0.0);
+        col += vec3(1.0, 0.86, 0.58) * pow(sDot, 8.0) * 0.26;
+        col += vec3(1.0, 0.95, 0.78) * pow(sDot, 96.0) * 0.45;
+        float disc = smoothstep(0.9986, 0.9992, sDot);
+        col = mix(col, vec3(1.0, 0.99, 0.90), disc);
+        // Painterly high-altitude cirrus wisps
+        if (h > 0.04) {
+          vec2 uv = d.xz / (h + 0.28) * 1.35 + vec2(uTime * 0.008, uTime * 0.003);
+          float wisp = noise(uv * 2.2) * 0.6 + noise(uv * 5.1 + vec2(3.1, 1.7)) * 0.4;
+          float band = smoothstep(0.58, 0.78, wisp) * smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.45, 0.82, h));
+          col = mix(col, vec3(1.0, 0.97, 0.90), band * 0.32);
+        }
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
   }),
 );
 scene.add(sky);
-scene.add(new T.HemisphereLight(0xfff9ed, 0xd4c2ee, 1.65));
-const sun = new T.DirectionalLight(0xffebbf, 2.1);
-const sunlight=new T.Vector3(-64,100,41);
-scene.add(sun,sun.target);
+// Warm sunlit key + luminous cool-lavender sky/ground bounce for a cel-shaded painterly look
+scene.add(new T.HemisphereLight(0xe4f5ff, 0x6b6396, 1.32));
+const sun = new T.DirectionalLight(0xffe7b8, 2.25);
+scene.add(sun, sun.target);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 sun.castShadow = true;
@@ -211,10 +259,18 @@ let seed = 142;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const pi = Math.PI,
   { sin, cos, hypot } = Math;
+// Four-band stylized cel-shading ramp shared by world and character materials.
+const toonRamp = new T.DataTexture(
+  new Uint8Array([112, 112, 112, 255, 168, 168, 168, 255, 224, 224, 224, 255, 255, 255, 255, 255]),
+  4, 1, T.RGBAFormat
+);
+toonRamp.minFilter = toonRamp.magFilter = T.NearestFilter;
+toonRamp.generateMipmaps = false;
+toonRamp.needsUpdate = true;
 const mats = new Map();
 function mesh(g, c, x, y, z, parent = world) {
   if (!mats.has(c))
-    mats.set(c, new T.MeshStandardMaterial({ color: c, flatShading: true }));
+    mats.set(c, new T.MeshToonMaterial({ color: c, gradientMap: toonRamp, flatShading: true }));
   const o = new T.Mesh(g, mats.get(c));
   o.position.set(x, y, z);
   o.castShadow = o.receiveShadow = true;
@@ -235,44 +291,135 @@ const origin={
   meadow:[0,0,48], quay:[0,0,82], wood:[-67,0,61], shrine:[-81,0,6],
   mount:[6,36,-3], lake:[-61,0,-48], heath:[61,0,-54], coast:[84,0,16]
 };
-box(0,-13,0,900,1,900,0x417f89);
-const oceanShape=new T.Shape();
-oceanShape.moveTo(-200,-200);
-for(const [x,y] of [[200,-200],[200,200],[-200,200],[-200,-200]])oceanShape.lineTo(x,y);
-const lakeHole=new T.Path();
-lakeHole.moveTo(-48+origin.lake[0],52-origin.lake[2]);
-for(const [x,y] of [[-48,77],[-15,77],[-15,52],[-48,52]])lakeHole.lineTo(x+origin.lake[0],y-origin.lake[2]);
+// Circular seabed under the shallows so no square edge ever shows through clear water.
+cyl(0, -13, 0, 380, 380, 1, 0x2c6c7c, 48);
+const oceanShape = new T.Shape();
+oceanShape.absarc(0, 0, 2050, 0, pi * 2, false);
+const lakeHole = new T.Path();
+lakeHole.moveTo(-48 + origin.lake[0], 52 - origin.lake[2]);
+for (const [x, y] of [[-48, 77], [-15, 77], [-15, 52], [-48, 52]])
+  lakeHole.lineTo(x + origin.lake[0], y - origin.lake[2]);
 oceanShape.holes.push(lakeHole);
-const sea = mesh(new T.ShapeGeometry(oceanShape), 0x37bfc6, 0, -4, 0, scene);
+const seaUniforms = {
+  uTime: { value: 0 },
+  uSunDir: { value: sunDir },
+  uFogColor: { value: skyHorizonColor.clone() },
+  uFogDensity: { value: 0.0055 },
+  uOpacity: { value: 0.91 },
+};
+const sea = new T.Mesh(
+  new T.ShapeGeometry(oceanShape, 48),
+  new T.ShaderMaterial({
+    uniforms: seaUniforms,
+    transparent: true,
+    side: T.DoubleSide,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uSunDir;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform float uOpacity;
+      varying vec3 vWorldPos;
+      float waveField(vec2 p, float t) {
+        float w = sin(p.x * 0.14 + t * 0.9 + sin(p.y * 0.11 - t * 0.6) * 1.4);
+        w += sin(p.y * 0.16 - t * 0.75 + cos(p.x * 0.12 + t * 0.5) * 1.3) * 0.85;
+        w += sin((p.x + p.y) * 0.09 + t * 0.55) * 0.6;
+        return w / 2.45;
+      }
+      void main() {
+        vec2 wp = vWorldPos.xz;
+        float distCenter = length(wp);
+        vec3 toCam = cameraPosition - vWorldPos;
+        float camDist = length(toCam);
+        vec3 viewDir = toCam / max(camDist, 0.001);
+        // Stylized depth palette: luminous turquoise shallows -> cerulean -> deep horizon sapphire
+        vec3 shallow = vec3(0.21, 0.78, 0.79);
+        vec3 midSea  = vec3(0.11, 0.56, 0.72);
+        vec3 deepSea = vec3(0.09, 0.37, 0.58);
+        vec3 col = mix(shallow, midSea, smoothstep(105.0, 260.0, distCenter));
+        col = mix(col, deepSea, smoothstep(240.0, 950.0, distCenter));
+        // Wind Waker style cel-shaded foam lace & drifting wave ribbons
+        float w1 = waveField(wp, uTime);
+        float w2 = waveField(wp * 1.75 + vec2(17.3, -9.2), uTime * 1.15);
+        float crest = smoothstep(0.46, 0.56, w1 * 0.65 + w2 * 0.35);
+        float glintWave = smoothstep(0.66, 0.74, w2);
+        float detailFade = 1.0 - smoothstep(180.0, 950.0, camDist);
+        col = mix(col, vec3(0.62, 0.93, 0.91), crest * 0.28 * detailFade);
+        col = mix(col, vec3(0.88, 0.99, 0.97), glintWave * 0.22 * detailFade);
+        // Grazing Fresnel sky reflection and sunlit water sparkles
+        float fresnel = pow(1.0 - abs(viewDir.y), 3.0);
+        col = mix(col, vec3(0.55, 0.84, 0.92), fresnel * 0.42);
+        vec3 halfVec = normalize(uSunDir + viewDir);
+        float spec = pow(max(halfVec.y, 0.0), 80.0);
+        float sparkle = smoothstep(0.32, 0.62, w1 + w2 * 0.6);
+        col += vec3(1.0, 0.96, 0.80) * spec * (0.35 + 0.95 * sparkle) * (1.0 - smoothstep(600.0, 1800.0, camDist));
+        // Seamless atmospheric horizon blend so the sea meets the sky cleanly from any height
+        float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * camDist * camDist);
+        float horizonBlend = smoothstep(420.0, 1950.0, camDist);
+        col = mix(col, uFogColor, clamp(max(fogAmt, horizonBlend * 0.96), 0.0, 1.0));
+        float alpha = mix(uOpacity, 1.0, smoothstep(160.0, 480.0, camDist));
+        gl_FragColor = vec4(col, alpha);
+        #include <colorspace_fragment>
+      }`,
+  }),
+);
+sea.position.set(0, -4, 0);
 sea.rotation.x = -pi / 2;
-sea.castShadow = false;
-for (let i = 0; i < 420; i++)
-  box(
-    rand() * 390 - 195,
-    -3.98,
-    rand() * 390 - 195,
-    rand() * 3,
-    0.015,
-    0.09,
-    0x9ceadf,
-  );
-for (let i = 0; i < 34; i++) {
-  const a = i * 2.4,
-    r = 231 + rand() * 48,
+sea.renderOrder = 1;
+scene.add(sea);
+// Distant mysterious sea stacks and misty outer archipelagos on the horizon.
+for (let i = 0; i < 28; i++) {
+  const a = i * 2.399 + 0.35,
+    farRing = i >= 14,
+    r = farRing ? 480 + rand() * 440 : 245 + rand() * 115,
     x = r * sin(a),
     z = r * cos(a),
-    h = 6 + rand() * 26;
-  cyl(x, h / 2 - 6, z, 3 + rand() * 6, 14, h, 0x6398a5, 8);
-  for (let j = 0; j < 5; j++)
-    ball(
-      x + j * 9,
-      61 + sin(i) * 21 + rand() * 5,
-      z,
-      17,
-      5 + rand() * 8,
-      11,
-      0xfff9eb,
-    );
+    h = (farRing ? 18 : 8) + rand() * (farRing ? 52 : 28),
+    w = (farRing ? 16 : 9) + rand() * (farRing ? 28 : 12),
+    tone = farRing ? 0x6f98a6 : 0x548594;
+  cyl(x, h / 2 - 6, z, w * (0.22 + rand() * 0.35), w, h, tone, 7);
+  if (rand() < 0.65) {
+    const sh = h * (0.45 + rand() * 0.42);
+    cyl(x + (rand() - 0.5) * w * 1.4, sh / 2 - 6, z + (rand() - 0.5) * w * 1.4, w * 0.2, w * 0.65, sh, tone, 6);
+  }
+}
+// Sculpted, drifting cumulus cloud banks with warm sunlit tops and soft peach-lavender bases.
+const cloudGroup = new T.Group();
+scene.add(cloudGroup);
+const cloudTopMat = new T.MeshToonMaterial({ color: 0xfff8ea, gradientMap: toonRamp, flatShading: true });
+const cloudBaseMat = new T.MeshToonMaterial({ color: 0xe9d8cf, gradientMap: toonRamp, flatShading: true });
+for (let i = 0; i < 24; i++) {
+  const a = i * 2.399,
+    r = 250 + rand() * 680,
+    cx = r * sin(a),
+    cz = r * cos(a),
+    cy = 76 + rand() * 78,
+    scale = 1 + rand() * 1.35,
+    bank = new T.Group();
+  bank.position.set(cx, cy, cz);
+  bank.rotation.y = rand() * pi * 2;
+  const puffs = 4 + Math.floor(rand() * 4);
+  for (let j = 0; j < puffs; j++) {
+    const px = (j - (puffs - 1) / 2) * 14 * scale + (rand() - 0.5) * 6,
+      pz = (rand() - 0.5) * 12 * scale,
+      py = (1 - Math.abs(j - (puffs - 1) / 2) / puffs) * 7 * scale + rand() * 4,
+      rw = (13 + rand() * 10) * scale,
+      rh = (6 + rand() * 6) * scale,
+      rd = (10 + rand() * 8) * scale;
+    const puff = new T.Mesh(new T.DodecahedronGeometry(1, 1), j % 3 === 0 ? cloudBaseMat : cloudTopMat);
+    puff.position.set(px, py - (j % 3 === 0 ? 3.5 * scale : 0), pz);
+    puff.scale.set(rw, rh, rd);
+    bank.add(puff);
+  }
+  cloudGroup.add(bank);
 }
 const platforms = [],
   walls = [];
@@ -1094,7 +1241,7 @@ leafShape.setAttribute("position",new T.Float32BufferAttribute([
 leafShape.setIndex([0,3,1, 1,3,2, 0,1,4, 1,2,4]);
 leafShape.computeVertexNormals();
 const fallingLeaves=new T.InstancedMesh(leafShape,
-  new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true}),180);
+  new T.MeshToonMaterial({side:T.DoubleSide,gradientMap:toonRamp,flatShading:true}),180);
 fallingLeaves.instanceMatrix.setUsage(T.DynamicDrawUsage);
 fallingLeaves.frustumCulled=false;
 scene.add(fallingLeaves);
@@ -1516,13 +1663,11 @@ function waterLevel(x,z){return inLake(x,z)?lakeY:seaY}
 const lake=mesh(new T.PlaneGeometry(33,25),0x2bbfc1,-31.5,lakeY,-64.5,scene);
 lake.rotation.x=-pi/2;
 lake.castShadow=false;
-for(const surface of [lake,sea]){
-  surface.material=surface.material.clone();
-  surface.material.transparent=true;
-  surface.material.side=T.DoubleSide;
-  surface.material.depthWrite=false;
-  surface.renderOrder=1;
-}
+lake.material=lake.material.clone();
+lake.material.transparent=true;
+lake.material.side=T.DoubleSide;
+lake.material.depthWrite=false;
+lake.renderOrder=1;
 // A shallow shelf on the south bank and two beaches make low exits.
 ridge([[-52,-57],[-43,-57],[-36,-55],[-35,-50],[-45,-44],[-51,-47]],3.55,0,0,0x90b95a);
 ridge([[-38,-55],[-28,-55],[-23,-52],[-25,-48],[-38,-49]],3.34,0,0,dune);
@@ -1732,7 +1877,7 @@ function coloredSurface(vertices,colors){
   g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
   g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
   g.computeVertexNormals();
-  const surface=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,flatShading:true}));
+  const surface=new T.Mesh(g,new T.MeshToonMaterial({vertexColors:true,gradientMap:toonRamp,flatShading:true}));
   surface.receiveShadow=true;
   scene.add(surface);
   vertices.length=colors.length=0;
@@ -1941,8 +2086,110 @@ for(const [id,,x,z,y] of overlooks){
   center.scale.setScalar(.68);
   center.position.z=.02;
   glint.add(center);
+  // Subtle mystical amber beacon shaft rising from unsurveyed ancient sights
+  const beam = new T.Mesh(
+    new T.CylinderGeometry(0.06, 0.34, 16, 8, 1, true),
+    new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.14, side: T.DoubleSide, depthWrite: false })
+  );
+  beam.position.y = 9.5;
+  marker.add(beam);
   marker.add(glint);
-  sights.push({id,marker,glint});
+  sights.push({id,marker,glint,beam});
+}
+
+// Living world atmosphere: soaring seabirds, drifting amberwind motes, and stylized breeze ribbons.
+const gullBodyMat = new T.MeshToonMaterial({ color: 0xfffaf0, gradientMap: toonRamp, flatShading: true });
+const gullWingMat = new T.MeshToonMaterial({ color: 0x4b6370, gradientMap: toonRamp, flatShading: true });
+const wingGeo = new T.BufferGeometry();
+wingGeo.setAttribute("position", new T.Float32BufferAttribute([
+  0, 0, -0.18,  0.95, 0.08, -0.04,  0, 0, 0.22,
+  0.95, 0.08, -0.04,  1.55, -0.04, 0.18,  0, 0, 0.22,
+], 3));
+wingGeo.computeVertexNormals();
+const seabirds = [];
+const flockCenters = [[6, 62, -3, 38], [84, 34, 16, 42], [-61, 30, -48, 36], [0, 26, 88, 34], [-80, 32, 8, 34]];
+for (let i = 0; i < 16; i++) {
+  const [cx, cy, cz, rad] = flockCenters[i % flockCenters.length];
+  const bird = new T.Group();
+  const torso = new T.Mesh(new T.ConeGeometry(0.14, 0.85, 5), gullBodyMat);
+  torso.rotation.x = pi / 2;
+  bird.add(torso);
+  const leftW = new T.Mesh(wingGeo, gullWingMat);
+  const rightW = new T.Mesh(wingGeo, gullWingMat);
+  rightW.scale.x = -1;
+  bird.add(leftW, rightW);
+  const sc = 0.85 + rand() * 0.55;
+  bird.scale.setScalar(sc);
+  scene.add(bird);
+  seabirds.push({
+    bird, leftW, rightW, cx, cy: cy + (rand() - 0.5) * 14, cz,
+    r: rad * (0.65 + rand() * 0.7), speed: (0.14 + rand() * 0.12) * (i % 2 ? 1 : -1),
+    phase: rand() * pi * 2, flapSpeed: 4.5 + rand() * 2.5,
+  });
+}
+// Drifting sunlit golden pollen / wind motes wrapping seamlessly around the fox
+const moteCount = 96;
+const moteGeo = new T.BufferGeometry();
+const motePos = new Float32Array(moteCount * 3);
+const moteSeeds = Array.from({ length: moteCount }, () => ({
+  ox: (rand() - 0.5) * 46, oy: rand() * 20 - 2, oz: (rand() - 0.5) * 46,
+  sp: 0.6 + rand() * 1.1, ph: rand() * pi * 2,
+}));
+moteGeo.setAttribute("position", new T.BufferAttribute(motePos, 3));
+const moteMat = new T.PointsMaterial({
+  color: 0xfff0b8, size: 0.22, transparent: true, opacity: 0.72, depthWrite: false,
+});
+const windMotes = new T.Points(moteGeo, moteMat);
+windMotes.frustumCulled = false;
+scene.add(windMotes);
+// Wind Waker style sweeping breeze ribbons across the island
+const breezeRibbons = [];
+for (let i = 0; i < 8; i++) {
+  const pts = [];
+  for (let k = 0; k <= 14; k++) {
+    const u = k / 14;
+    pts.push(new T.Vector3(u * 14, sin(u * pi * 2) * 0.55, cos(u * pi) * 0.9));
+  }
+  const curve = new T.CatmullRomCurve3(pts);
+  const geo = new T.TubeGeometry(curve, 18, 0.045, 4, false);
+  const mat = new T.MeshBasicMaterial({ color: 0xfffbf0, transparent: true, opacity: 0, depthWrite: false });
+  const ribbon = new T.Mesh(geo, mat);
+  scene.add(ribbon);
+  breezeRibbons.push({
+    ribbon, mat, phase: i * 1.85,
+    ox: (rand() - 0.5) * 34, oy: 2 + rand() * 14, oz: (rand() - 0.5) * 34,
+  });
+}
+function animateAtmosphere(now) {
+  const t = now * 0.001;
+  for (const g of seabirds) {
+    const a = t * g.speed + g.phase;
+    const x = g.cx + cos(a) * g.r, z = g.cz + sin(a) * g.r;
+    const y = g.cy + sin(t * 0.55 + g.phase) * 2.6;
+    g.bird.position.set(x, y, z);
+    g.bird.rotation.y = -a + (g.speed > 0 ? 0 : pi);
+    g.bird.rotation.z = g.speed > 0 ? -0.18 : 0.18;
+    const glide = sin(t * 0.45 + g.phase) > 0.25 ? 0.12 : 1.0;
+    const flap = sin(t * g.flapSpeed + g.phase) * 0.42 * glide;
+    g.leftW.rotation.z = flap;
+    g.rightW.rotation.z = -flap;
+  }
+  const posAttr = moteGeo.attributes.position;
+  for (let i = 0; i < moteCount; i++) {
+    const m = moteSeeds[i];
+    const rx = ((m.ox + t * m.sp * 1.6 - p.x) % 46 + 69) % 46 - 23;
+    const rz = ((m.oz + t * m.sp * 0.7 - p.z) % 46 + 69) % 46 - 23;
+    const ry = ((m.oy + sin(t * 0.8 + m.ph) * 1.4 - p.y) % 20 + 30) % 20 - 4;
+    posAttr.setXYZ(i, p.x + rx, p.y + ry, p.z + rz);
+  }
+  posAttr.needsUpdate = true;
+  for (const b of breezeRibbons) {
+    const cycle = (t * 0.18 + b.phase) % 1;
+    const fade = sin(cycle * pi);
+    b.mat.opacity = fade * fade * 0.28;
+    b.ribbon.position.set(p.x + b.ox + (cycle - 0.5) * 26, p.y + b.oy + sin(t + b.phase) * 0.8, p.z + b.oz + (cycle - 0.5) * 10);
+    b.ribbon.rotation.y = -0.36;
+  }
 }
 
 // Batch stationary geometry by material.
@@ -1963,33 +2210,109 @@ for (const [material, gs] of batches) {
 batches.clear();
 const fox = new T.Group();
 scene.add(fox);
-const fur = 0xf27623,
-  ink = 0x372630;
+const fur = 0xea6d24,
+  furDeep = 0xc95019,
+  furCream = 0xfff0cc,
+  earInner = 0xf5b48a,
+  ink = 0x2e1f2a,
+  scarfRed = 0xc83226,
+  scarfGold = 0xf4c453;
 const body = (...args) => ball(...args, fox, 1);
-body(0, 0.75, 0, 0.39, 0.49, 0.33, fur);
-body(0, 1.4, 0, 0.56, 0.49, 0.46, fur);
-body(0, 1.29, -0.34, 0.4, 0.23, 0.24, cream);
-body(0, 1.33, -0.57, 0.09, 0.07, 0.065, ink);
+// Sleek torso with fluffy cream chest ruff and subtle shoulder taper
+body(0, 0.74, 0, 0.37, 0.48, 0.32, fur);
+body(0, 0.78, -0.21, 0.25, 0.34, 0.16, furCream);
+body(0, 0.46, 0.04, 0.34, 0.24, 0.31, furDeep);
+// Sculpted fox head with fluffy cheek tufts, pointed muzzle, bright eyes and animated ears
+const foxHead = new T.Group();
+foxHead.position.set(0, 1.38, 0);
+fox.add(foxHead);
+ball(0, 0.03, 0.02, 0.50, 0.43, 0.43, fur, foxHead, 1);
+// Fluffy side cheek-tufts give a crisp, recognizable fox silhouette from behind and in profile
+for (const i of [-1, 1]) {
+  const cheek = ball(i * 0.44, -0.09, -0.06, 0.23, 0.17, 0.20, furCream, foxHead, 0);
+  cheek.rotation.z = -i * 0.35;
+  const tuft = ball(i * 0.49, -0.02, 0.04, 0.18, 0.14, 0.18, fur, foxHead, 0);
+  tuft.rotation.z = -i * 0.25;
+}
+// Pointed muzzle, cream chin and dark button nose
+ball(0, -0.09, -0.35, 0.31, 0.18, 0.26, furCream, foxHead, 1);
+ball(0, -0.03, -0.34, 0.22, 0.12, 0.22, fur, foxHead, 1);
+ball(0, -0.05, -0.58, 0.082, 0.064, 0.064, ink, foxHead, 1);
+// Expressive ears that twitch and tilt with motion
+const ears = [];
+for (const i of [-1, 1]) {
+  const ear = new T.Group();
+  ear.position.set(i * 0.31, 0.33, 0.02);
+  ear.rotation.z = -i * 0.24;
+  ear.rotation.x = 0.08;
+  cyl(0, 0.22, 0, 0.02, 0.21, 0.44, fur, 5, ear);
+  cyl(0, 0.44, 0, 0.014, 0.105, 0.22, ink, 5, ear);
+  cyl(0, 0.18, -0.065, 0.015, 0.135, 0.33, earInner, 5, ear);
+  foxHead.add(ear);
+  ears.push(ear);
+  // Expressive eyes with bright white catchlights and brows
+  ball(i * 0.22, 0.08, -0.37, 0.055, 0.088, 0.045, ink, foxHead, 1);
+  ball(i * 0.205, 0.115, -0.405, 0.022, 0.026, 0.018, 0xffffff, foxHead, 0);
+  const brow = box(i * 0.22, 0.19, -0.37, 0.11, 0.032, 0.04, furDeep, foxHead);
+  brow.rotation.z = -i * 0.16;
+}
 const legs = [],
   arms = [];
 for (const i of [-1, 1]) {
-  cyl(i * 0.34, 1.86, 0, 0.025, 0.23, 0.55, ink, 5, fox).rotation.z = -i * 0.19;
-  cyl(i * 0.34, 1.83, -0.04, 0.015, 0.215, 0.41, fur, 5, fox).rotation.z =
-    -i * 0.19;
-  body(i * 0.23, 1.48, -0.407, 0.046, 0.083, 0.04, ink);
-  legs.push(body(i * 0.19, 0.245, -0.045, 0.155, 0.255, 0.19, ink));
-  arms.push(body(i * 0.415, 0.76, 0, 0.113, 0.267, 0.14, fur));
+  const leg = new T.Group();
+  leg.position.set(i * 0.19, 0.245, -0.045);
+  ball(0, 0.05, 0, 0.145, 0.21, 0.16, ink, leg, 1);
+  ball(0, -0.11, -0.06, 0.125, 0.095, 0.18, ink, leg, 0);
+  fox.add(leg);
+  legs.push(leg);
+  const arm = new T.Group();
+  arm.position.set(i * 0.415, 0.76, 0);
+  ball(0, 0.03, 0, 0.11, 0.22, 0.13, fur, arm, 1);
+  ball(0, -0.17, -0.02, 0.092, 0.105, 0.105, ink, arm, 0);
+  fox.add(arm);
+  arms.push(arm);
 }
-body(0, 1.066, 0, 0.464, 0.142, 0.41, red);
-const scarf = box(-0.29, 0.95, 0.55, 0.23, 0.09, 0.69, red, fox);
-box(0, 0.78, 0.34, 0.54, 0.53, 0.25, 0x75422a, fox);
-box(0, 0.88, 0.48, 0.56, 0.24, 0.07, 0xd8913e, fox);
-box(0, 0.79, 0.53, 0.1, 0.13, 0.04, 0xffdc66, fox);
+// Wrapped courier scarf collar + multi-segment fluttering tail with gold trim
+body(0, 1.06, 0, 0.44, 0.135, 0.39, scarfRed);
+body(0, 1.01, -0.03, 0.42, 0.05, 0.38, scarfGold);
+const scarf = new T.Group();
+scarf.position.set(-0.24, 1.01, 0.24);
+fox.add(scarf);
+box(0, -0.02, 0.20, 0.22, 0.075, 0.42, scarfRed, scarf);
+const scarfMid = new T.Group();
+scarfMid.position.set(0, -0.02, 0.39);
+scarf.add(scarfMid);
+box(0, 0, 0.17, 0.20, 0.065, 0.34, scarfRed, scarfMid);
+const scarfTip = new T.Group();
+scarfTip.position.set(0, 0, 0.33);
+scarfMid.add(scarfTip);
+box(0, 0, 0.10, 0.19, 0.055, 0.20, scarfRed, scarfTip);
+box(0, 0, 0.19, 0.195, 0.058, 0.07, scarfGold, scarfTip);
+// Detailed leather courier satchel with crossbody strap, brass clasp, and rolled mail scroll
+const strap = box(0.02, 0.80, -0.02, 0.11, 0.72, 0.62, 0x5c321e, fox);
+strap.rotation.z = 0.46;
+box(0, 0.76, 0.34, 0.54, 0.50, 0.24, 0x6f3e26, fox);
+box(0, 0.87, 0.47, 0.56, 0.24, 0.08, 0x8f5432, fox);
+box(0, 0.76, 0.51, 0.11, 0.13, 0.05, 0xf5cc58, fox);
+// Rolled parchment letter peeking out of the satchel
+const scroll = cyl(0.31, 0.96, 0.36, 0.055, 0.055, 0.36, 0xf8ebd0, 8, fox);
+scroll.rotation.z = -0.45;
+scroll.rotation.x = 0.15;
+const ribbon = cyl(0.31, 0.96, 0.36, 0.062, 0.062, 0.06, scarfRed, 8, fox);
+ribbon.rotation.copy(scroll.rotation);
+// Lush, articulated three-part bushy fox tail with big fluffy cream tip
 const tail = new T.Group();
 fox.add(tail);
 tail.position.set(0, 0.44, 0.23);
-ball(0, 0, 0.39, 0.206, 0.21, 0.43, fur, tail);
-ball(0, 0, 0.73, 0.163, 0.17, 0.24, cream, tail);
+ball(0, 0.02, 0.24, 0.18, 0.19, 0.29, fur, tail, 1);
+const tailMid = new T.Group();
+tailMid.position.set(0, 0.05, 0.42);
+tail.add(tailMid);
+ball(0, 0.02, 0.20, 0.23, 0.23, 0.31, fur, tailMid, 1);
+const tailTip = new T.Group();
+tailTip.position.set(0, 0.03, 0.38);
+tailMid.add(tailTip);
+ball(0, 0.01, 0.15, 0.17, 0.17, 0.26, furCream, tailTip, 1);
 const shadow = mesh(new T.CircleGeometry(0.51, 32), ink, 0, 0, 0, scene);
 shadow.material = new T.MeshBasicMaterial({
   color: 0x392630,
@@ -2672,9 +2995,26 @@ function move(dt) {
       legs[i].position.y=.36-reach*.15;
     }
   } else pose.position.z=0;
-  tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
-  scarf.rotation.x = 0.28 + sin(step) * 0.12;
-  tail.rotation.x=0;
+  const breath = wind.value * 1.1;
+  const flutter = wind.value * 3.4 + step * 0.65;
+  const speedRatio = Math.min(run / 10, 1.2);
+  tail.rotation.y = 0.35 + sin(step * 0.5 + breath * 0.6) * (0.18 + 0.14 * speedRatio);
+  tailMid.rotation.y = sin(step * 0.5 + breath * 0.6 - 0.8) * 0.22;
+  tailTip.rotation.y = sin(step * 0.5 + breath * 0.6 - 1.5) * 0.26;
+  tail.rotation.x = -0.06 - 0.12 * speedRatio + (ground ? 0 : T.MathUtils.clamp(-v.y * 0.04, -0.35, 0.35));
+  scarf.rotation.x = 0.22 + speedRatio * 0.35 + sin(flutter) * (0.09 + 0.06 * speedRatio);
+  scarfMid.rotation.x = sin(flutter - 0.9) * (0.16 + 0.10 * speedRatio);
+  scarfMid.rotation.y = cos(flutter * 0.7) * (0.14 + 0.10 * speedRatio);
+  scarfTip.rotation.x = sin(flutter - 1.8) * (0.22 + 0.14 * speedRatio);
+  scarfTip.rotation.y = cos(flutter * 0.7 - 1.0) * (0.20 + 0.12 * speedRatio);
+  foxHead.position.y = 1.38 + sin(breath * 1.4) * 0.015 + (ground ? Math.abs(sin(step)) * 0.025 * speedRatio : 0);
+  foxHead.rotation.z = sin(breath * 0.7) * 0.03;
+  const earTwitch = Math.pow(Math.max(0, sin(wind.value * 0.55)), 24) * 0.22;
+  for (let i = 0; i < 2; i++) {
+    const sign = i ? 1 : -1;
+    ears[i].rotation.z = -sign * (0.24 + (i === 1 ? earTwitch : 0)) + (ground ? 0 : sign * T.MathUtils.clamp(v.y * 0.018, -0.18, 0.18));
+    ears[i].rotation.x = 0.08 + speedRatio * 0.18 + sin(step + i) * 0.04 * speedRatio;
+  }
   pose.position.y=0;
   if(divePose>0 && !contact && !pullUp){
     const blend=T.MathUtils.smoothstep(divePose,0,1);
@@ -2763,13 +3103,15 @@ function survey(now){
     if(sketchPrompt.lastElementChild.textContent!==text)sketchPrompt.lastElementChild.textContent=text;
   }
   sketchPrompt.hidden=!entry;
-  for(const {id,marker,glint} of sights){
+  for(const {id,marker,glint,beam} of sights){
     marker.rotation.y=yaw;
     glint.visible=!known.has(id);
+    if(beam) beam.visible=glint.visible;
     if(!glint.visible)continue;
     const size=T.MathUtils.clamp(marker.position.distanceTo(p)/30,.68,2.8);
     glint.scale.setScalar(size);
     glint.position.y=2.5+size+.18*sin(now*.003+marker.position.x);
+    if(beam) beam.material.opacity=0.09+0.06*sin(now*.0022+marker.position.z);
   }
   for(const [id,name,a,b,y,r] of passages){
     if(known.has("trail:"+id))continue;
@@ -2793,82 +3135,146 @@ function survey(now){
 const sheet=byId("chart"), pen=sheet.getContext("2d");
 const mapScale=2.88,mapCenterX=625,mapCenterY=475;
 const X=x=>mapCenterX+x*mapScale, Y=z=>mapCenterY+z*mapScale;
-const mapInk="#513925",russet="#9c462c",blue="#377675",ochre="#bd8037";
-const handwriting='"Bradley Hand","Segoe Print","Comic Sans MS",cursive';
-function mapStroke(path,fill=null,color=mapInk,width=1.8){
+const mapInk="#3b2718",mapInkSoft="#6a5038",russet="#8f3622",blue="#3e6a73",ochre="#b57a2e";
+const cartoSerif='"Palatino Linotype","Book Antiqua",Palatino,Georgia,serif';
+const handwriting='italic 19px "Palatino Linotype","Book Antiqua",Palatino,Georgia,serif';
+// Watercolor dab: slightly offset, translucent multiply wash like paint over ink.
+function waterWash(path,fill,alpha=0.42,dx=1.4,dy=1.2){
+  if(!fill)return;
   const line=new Path2D(path);
-  if(fill){pen.fillStyle=fill;pen.fill(line)}
-  if(color){pen.strokeStyle=color;pen.lineWidth=width;pen.stroke(line)}
+  pen.save();
+  pen.translate(dx,dy);
+  pen.globalCompositeOperation="multiply";
+  pen.globalAlpha*=alpha;
+  pen.fillStyle=fill;
+  pen.fill(line);
+  pen.restore();
 }
-function words(text,x,y,font,color=mapInk,align="center",outline=0){
-  pen.textAlign=align;pen.fillStyle=color;pen.font=font;
-  if(outline){pen.lineWidth=outline;pen.strokeStyle="#f6e5baff";pen.strokeText(text,x,y)}
+// Hand-inked dip-pen stroke: fine primary line plus a subtle sketchy double-pass.
+function mapStroke(path,fill=null,color=mapInk,width=1.35,washAlpha=0.45){
+  const line=new Path2D(path);
+  if(fill)waterWash(path,fill,washAlpha);
+  if(color){
+    pen.strokeStyle=color;
+    pen.lineWidth=width;
+    pen.stroke(line);
+    pen.save();
+    pen.translate(0.55,-0.35);
+    pen.globalAlpha*=0.28;
+    pen.lineWidth=Math.max(0.6,width*0.58);
+    pen.stroke(line);
+    pen.restore();
+  }
+}
+function words(text,x,y,font,color=mapInk,align="center",halo=0){
+  pen.save();
+  pen.textAlign=align;pen.font=font;
+  if(halo){
+    pen.shadowColor="#f4e4bf";
+    pen.shadowBlur=halo*2.2;
+    pen.fillStyle="#f4e4bfcc";
+    pen.fillText(text,x,y);
+  }
+  pen.fillStyle=color;
   pen.fillText(text,x,y);
+  pen.restore();
 }
 function local(x,y,scale,draw){
   pen.save();pen.translate(x,y);pen.scale(scale,scale);draw();pen.restore();
 }
 function symbol(kind){
-  const white="#fff0c7",red="#bd5636",green="#789367";
+  const creamWash="#f7ead0",terracotta="#b95638",sage="#748d5e",amber="#cf7f32",slate="#8b8779",water="#6da1a3";
   switch(kind){
     case "peak":
-      mapStroke("M-32 4L-15-20 -9-14 2-41 14-20 19-23 33 4Z","#a09c88");
-      mapStroke("M-11-11L2-41 14-20 8-24 6-15 0-22 -4-14Z",white);
-      mapStroke("M2-20L15 2 M8-17L20 2 M-15-15L-9 0 M19-17L26 0");
+      // Hand-sketched alpine ridge with watercolor stone shadow and pen hachures
+      waterWash("M-32 4L-14-21 -8-14 2-41 14-19 20-23 33 4Z",slate,0.42,1,1);
+      waterWash("M2-41L14-19 20-23 33 4 4 4 0-16Z","#5e584e",0.28,0,0);
+      mapStroke("M-32 4Q-22-9-14-21L-8-14Q-3-28 2-41Q9-29 14-19L20-23Q27-10 33 4",null,mapInk,1.4);
+      mapStroke("M2-41Q1-25 4-10L8 3 M-14-21Q-11-10-12 2",null,mapInk,1.1);
+      // Pen hachure shading on the eastern flank
+      mapStroke("M5-28L12-18 M6-21L15-10 M7-14L19-2 M10-8L24 3 M20-18L27-5 M-11-14L-7-4",null,mapInkSoft,0.85);
       break;
     case "tree":
-      mapStroke("M-7 4L-4-15 -16-29 -1-20 13-33 4-16 6 4Z","#95613b");
-      mapStroke("M-12-15Q-32-17-20-33Q-24-48-7-46Q4-61 14-43Q32-42 22-28Q30-11 6-14Q-2-7-12-15Z","#d88534");
-      mapStroke("M-19-32Q-16-40-8-36M0-43Q10-48 14-37M3-20Q10-17 15-24",null,white);
+      // Loose ink-and-watercolor autumn maple
+      waterWash("M-18-17Q-30-26-18-39Q-13-54 4-49Q23-53 24-35Q32-20 14-14Q-2-9-18-17Z",amber,0.52,1.5,1);
+      waterWash("M-6-22Q-20-32-10-44Q4-52 15-40Q20-26 6-20Z",terracotta,0.34,-1,1.5);
+      mapStroke("M-4 4Q-3-8-5-18 M4 4Q2-7 3-17 M-4-15L-14-26 M2-16L12-27",null,mapInk,1.3);
+      mapStroke("M-15-16Q-28-23-19-36Q-21-48-6-47Q5-58 15-43Q29-40 21-27Q27-14 8-15Q-3-10-15-16Z",null,mapInk,1.25);
+      mapStroke("M-14-31Q-9-38-3-34 M3-41Q10-44 13-36 M-8-22Q0-19 7-23 M-22-27Q-18-22-13-24",null,mapInkSoft,0.85);
       break;
     case "pine":
-      mapStroke("M0 2V-9 M-12-5L-5-15 -9-15 0-32 9-15 5-15 12-5Z",green);
+      // Delicate sketchy conifer with feathered needles
+      waterWash("M-11-4L0-32 11-4Z",sage,0.48,1,1);
+      mapStroke("M0 3V-31 M-4-24L0-32 4-24 M-7-17L0-26 7-17 M-10-10L0-20 10-10 M-12-4L0-13 12-4",null,mapInk,1.15);
+      mapStroke("M-5-8L-1-6 M2-14L6-11 M-4-18L0-16",null,mapInkSoft,0.75);
       break;
     case "mill":
-      mapStroke("M-15 4L-10-30H10L15 4Z",white);
-      mapStroke("M-16-27L0-43 16-27Z",red);
-      mapStroke("M-4 4V-6Q0-12 4-6V4",mapInk);
+      // Sketched stone windmill with cross-hatched sails
+      waterWash("M-13 4L-9-28H9L13 4Z",creamWash,0.55);
+      waterWash("M-15-26L0-42 15-26Z",terracotta,0.55);
+      mapStroke("M-13 4L-9-28H9L13 4 M-15-26L0-42 15-26Z",null,mapInk,1.35);
+      mapStroke("M-4 4V-6Q0-11 4-6V4 M-8-14H-4 M4-18H8 M-10-4L-6-4",null,mapInkSoft,0.95);
       local(0,-24,1,()=>{pen.rotate(.51);for(let i=0;i<4;i++){
-        mapStroke("M0 0V-30H7V-11H0",white);pen.rotate(Math.PI/2);
+        mapStroke("M0 0V-29 M0-29H7V-10H0 M0-23H7 M0-16H7",null,mapInk,1.0);pen.rotate(Math.PI/2);
       }});
       break;
     case "light":
-      mapStroke("M-11 4L-7-35H7L11 4Z M-8-37V-49H8V-37Z",white);
-      mapStroke("M-10-7L-9-17H9L10-7Z M-8-26V-34H8V-26Z M-12-49L0-59 12-49Z",red);
-      mapStroke("M-13-36H13M0-49V-37M-4 4V-3H4V4");
-      mapStroke("M-14-44L-29-48 M14-44L29-48 M15-40H25 M-15-40H-25",null,ochre,2.5);
+      // Engraved coastal lighthouse with radiant ink rays
+      waterWash("M-10 4L-6-36H6L10 4Z",creamWash,0.55);
+      waterWash("M-9-8L-8-18H8L9-8Z M-7-26V-34H7V-26Z M-11-48L0-58 11-48Z",terracotta,0.52);
+      mapStroke("M-10 4L-6-36H6L10 4 M-7-36V-48H7V-36 M-11-48L0-58 11-48Z M-12-36H12",null,mapInk,1.3);
+      mapStroke("M-8-18H8 M-9-8H9 M-7-26H7 M-3 4V-3H3V4 M0-48V-36",null,mapInkSoft,0.95);
+      mapStroke("M-15-43L-30-47 M15-43L30-47 M16-39H26 M-16-39H-26 M-13-50L-22-56 M13-50L22-56",null,ochre,1.3);
       break;
     case "village":case "bell":
-      for(const [x,y] of kind==="bell"?[[0,0]]:[[-16,0],[14,-6],[1,5]]){
+      for(const [x,y] of kind==="bell"?[[0,0]]:[[-15,1],[14,-5],[1,6]]){
         local(x,y,1,()=>{
-          mapStroke("M-10 0V-18H10V0Z",white);
-          mapStroke("M-14-17L0-30 14-17Z",red);
-          if(kind==="bell")mapStroke("M-6-6L-4-13Q0-18 4-13L6-6Z M0-6V-3",ochre);
-          else mapStroke("M-3 0V-9H3V0 M6-12V-9",mapInk);
+          waterWash("M-9 0V-17H9V0Z",creamWash,0.52);
+          waterWash("M-13-16L0-29 13-16Z",terracotta,0.52);
+          mapStroke("M-9 0V-17H9V0 M-13-16L0-29 13-16Z",null,mapInk,1.25);
+          if(kind==="bell")mapStroke("M-5-6L-3-13Q0-17 3-13L5-6Z M0-6V-3",ochre,mapInk,1.1);
+          else mapStroke("M-3 0V-8H3V0 M5-12H7V-9H5Z M-7-11H-5",null,mapInkSoft,0.9);
         });
       }
       break;
     case "boat":
-      mapStroke("M-20-7H20L12 2H-12Z",red);
-      mapStroke("M0-7V-38L-16-11H0 M4-30L16-12H4Z",white);
-      mapStroke("M-25 6Q-18 1-11 6T3 6T17 6T31 6",null,blue);
+      // Sketched tall-sail skiff on hand-drawn ripples
+      waterWash("M-19-7H19L11 2H-11Z",terracotta,0.48);
+      waterWash("M0-9V-36L-15-11H0Z M3-28L15-12H3Z",creamWash,0.55);
+      mapStroke("M-19-7Q0-5 19-7L11 2Q0 4-11 2Z",null,mapInk,1.3);
+      mapStroke("M0-7V-38 M0-36Q-9-24-15-11H0 M3-29Q11-21 15-12H3",null,mapInk,1.2);
+      mapStroke("M-24 6Q-17 3-10 6T4 6T18 6T28 6 M-15 10Q-8 8-1 10T13 10",null,blue,1.1);
       break;
     case "ruins":
-      mapStroke("M-21 2V-28H-11V2 M8 2V-28H18V2 M-25-28V-35H22V-28Z M-5 2V-13L3-16V2","#b7ae86");
-      mapStroke("M-17-24V-6M13-24V-6M-25 2H23");break;
+      // Weathered classical columns with ink cracks
+      waterWash("M-20 2V-27H-11V2 M8 2V-27H17V2 M-24-27V-34H21V-27Z",slate,0.46);
+      mapStroke("M-20 2V-27H-11V2 M8 2V-27H17V2 M-24-27V-34H21V-27Z M-5 2V-13L2-16V2 M-25 2H23",null,mapInk,1.25);
+      mapStroke("M-17-24V-4 M-14-24V-4 M11-24V-4 M14-24V-4 M-19-30H18",null,mapInkSoft,0.8);
+      break;
     case "falls":case "lake":
-      if(kind==="falls")mapStroke("M-14-3Q-9-12-12-27H12Q8-13 16-3 M-5-24V-8 M3-25L5-7","#88b9b0",blue);
-      mapStroke("M-22 0Q-15-6-8 0T6 0T20 0 M-16 7Q-10 2-4 7T8 7T20 7",null,blue,2.8);break;
+      if(kind==="falls"){
+        waterWash("M-13-3Q-8-13-11-27H11Q7-14 14-3Z",water,0.46);
+        mapStroke("M-12-27Q-9-15-13-3 M-5-26Q-3-14-6-3 M3-26Q5-15 4-3 M11-27Q9-14 13-3",null,blue,1.25);
+      }
+      mapStroke("M-21 0Q-14-4-7 0T7 0T21 0 M-14 5Q-8 2-2 5T10 5T18 5",null,blue,1.2);
+      break;
     case "flag":
-      mapStroke("M0 4V-36L25-30 0-19",red);mapStroke("M-10 3L-3-4 6-3 14 3Z","#a39274");break;
+      waterWash("M0-35L24-29 0-19Z",terracotta,0.55);
+      mapStroke("M0 4V-36L24-29 0-19 M-9 3Q-2-3 5-2 13 3",null,mapInk,1.3);
+      break;
     case "log":
-      mapStroke("M-20-5L17-17Q25-12 21-6L-16 5Z","#b37b43");
-      mapStroke("M-20-5Q-10-7-12 2Q-19 10-20-5Z",white);break;
+      waterWash("M-20-5L17-17Q24-12 20-6L-16 5Z","#a97440",0.5);
+      mapStroke("M-20-5L17-17Q24-12 20-6L-16 5Z M-20-5Q-11-6-13 2Q-19 9-20-5Z",null,mapInk,1.25);
+      mapStroke("M-9-4L9-10 M-5 0L13-6",null,mapInkSoft,0.85);
+      break;
     case "shell":
-      mapStroke("M0 3Q-33-14-13-22Q-6-31 0-25Q11-32 15-21Q30-14 0 3Z","#efa873");
-      mapStroke("M0 3L-13-21 M0 3V-25 M0 3L14-20");break;
+      waterWash("M0 3Q-28-13-12-21Q-5-29 0-23Q9-30 14-20Q27-13 0 3Z","#e39b66",0.5);
+      mapStroke("M0 3Q-28-13-12-21Q-5-29 0-23Q9-30 14-20Q27-13 0 3Z",null,mapInk,1.2);
+      mapStroke("M0 3L-12-20 M0 3L-5-23 M0 3V-23 M0 3L6-22 M0 3L13-19",null,mapInkSoft,0.85);
+      break;
     case "note":
-      mapStroke("M-9 2L7-13M-7-13L9 2",null,russet,3.3);break;
+      mapStroke("M-8 2Q0-6 8-13 M-8-12Q0-5 8 2",null,russet,2.2);
+      break;
   }
 }
 const chartWidth=600,chartHeight=475;
@@ -2926,57 +3332,129 @@ async function makePaper(){
     for(let x=0;x<1200;x++){
       seed=seed*16807%2147483647;
       const i=(y*1200+x)*4,d=Math.min(x,1199-x,y,949-y);
-      const stain=3*sin(x/69+y/33)+2*cos(y/19-x/37)+2*sin(x/13)*cos(y/9);
-      const shade=(seed/2147483647-.5)*16+stain-40*Math.exp(-d/18);
-      pixels.data[i]=245+shade;
-      pixels.data[i+1]=226+shade;
-      pixels.data[i+2]=181+shade;
+      const stain=4.5*sin(x/95+y/52)+3.2*cos(y/38-x/64)+2.4*sin(x/21)*cos(y/19);
+      // Subtle cotton-rag fiber weave + tea-aged vignette at the edges
+      const fiber=(sin(x*0.65)*0.6+cos(y*0.72)*0.6);
+      const grain=(seed/2147483647-.5)*11;
+      const edgeDark=-44*Math.exp(-d/24)-12*Math.exp(-d/95);
+      const shade=grain+stain+fiber+edgeDark;
+      pixels.data[i]=Math.min(255,Math.max(0,244+shade));
+      pixels.data[i+1]=Math.min(255,Math.max(0,231+shade*0.97));
+      pixels.data[i+2]=Math.min(255,Math.max(0,198+shade*0.92));
       pixels.data[i+3]=255;
     }
   }
   c.putImageData(pixels,0,0);
+  // Soft organic tea-ring washes and faint nautical rhumb lines radiating from the compass
+  c.save();
+  for(const [rx,ry,rr,a] of [[180,140,170,0.045],[1040,210,220,0.04],[260,790,200,0.045],[930,800,180,0.04]]){
+    const g=c.createRadialGradient(rx,ry,rr*0.15,rx,ry,rr);
+    g.addColorStop(0,"rgba(155,112,58,0)");
+    g.addColorStop(0.75,`rgba(138,94,44,${a})`);
+    g.addColorStop(1,"rgba(138,94,44,0)");
+    c.fillStyle=g;c.fillRect(rx-rr,ry-rr,rr*2,rr*2);
+  }
+  c.strokeStyle="rgba(122,94,58,0.11)";
+  c.lineWidth=0.7;
+  for(let k=0;k<16;k++){
+    const ang=k*Math.PI/8;
+    c.beginPath();c.moveTo(1069,827);c.lineTo(1069+Math.cos(ang)*1400,827+Math.sin(ang)*1400);c.stroke();
+  }
+  c.restore();
   return paper;
 }
 let paper;
 function drawTerrain(found){
-  const raster=document.createElement("canvas");
-  raster.width=chartWidth;raster.height=chartHeight;
-  const c=raster.getContext("2d"), data=c.createImageData(chartWidth,chartHeight);
-  const colors={wood:[218,142,62],quay:[222,172,111],meadow:[165,186,102],
-    lake:[115,166,140],mount:[150,145,143],heath:[201,177,84],coast:[158,183,108],shrine:[118,156,98]};
-  for(let i=0;i<geography.length;i++){
-    const cell=geography[i],j=i*4;
-    if(!cell||(!cell.start&&!found.has(cell.region)))continue;
-    const {h,region,water}=cell;
-    const adjacent=[geography[i-1],geography[i+1],geography[i-chartWidth],geography[i+chartWidth]];
-    const edge=adjacent.some(a=>!a);
-    if(edge){data.data.set([83,69,45,243],j);continue}
-    const color=water?[85,163,175]:h>54?[242,240,218]:h<0?[235,190,115]:colors[region];
-    const line=adjacent.some(a=>a.water!==water||Math.floor(a.h/4)!==Math.floor(h/4));
-    const shade=sin(i*i*.23)*9+cos(i/67)*4+Math.min(12,h)*1.5;
-    data.data.set(line?[93,77,53,120]:[color[0]+shade,color[1]+shade,color[2]+shade,185],j);
-  }
-  c.putImageData(data,0,0);
-  pen.drawImage(raster,0,0,1200,950);
-  // Secondary coastline, cut from the same silhouette.
-  pen.save();pen.globalAlpha=.29;
-  pen.globalCompositeOperation="multiply";
-  for(let j=0;j<chartHeight;j+=2)for(let i=0;i<chartWidth;i+=2){
-    const idx=j*chartWidth+i;
-    if(geography[idx])continue;
-    if([idx+5,idx-5,idx+3000,idx-3000].some(k=>found.has(geography[k]?.region))){
-      pen.fillStyle=blue;pen.fillRect(i*2,j*2,2,1.5);
+  // Layer 1: Soft watercolor biome & directional relief wash (blurred & multiplied into parchment)
+  const wash=document.createElement("canvas");
+  wash.width=chartWidth;wash.height=chartHeight;
+  const wc=wash.getContext("2d"), wData=wc.createImageData(chartWidth,chartHeight);
+  // Layer 2: Crisp hand-inked shoreline & subtle topo-hachures
+  const inkCanvas=document.createElement("canvas");
+  inkCanvas.width=chartWidth;inkCanvas.height=chartHeight;
+  const ic=inkCanvas.getContext("2d"), iData=ic.createImageData(chartWidth,chartHeight);
+  // Muted, organic watercolor pigments
+  const colors={wood:[206,138,76],quay:[214,174,122],meadow:[164,182,114],
+    lake:[122,162,146],mount:[162,155,146],heath:[194,174,102],coast:[158,176,118],shrine:[130,158,112]};
+  const visible=idx=>{
+    const cell=geography[idx];
+    return cell && (cell.start || found.has(cell.region));
+  };
+  for(let j=1;j<chartHeight-1;j++){
+    for(let i=1;i<chartWidth-1;i++){
+      const idx=j*chartWidth+i, cell=geography[idx];
+      if(!cell||(!cell.start&&!found.has(cell.region)))continue;
+      const p4=idx*4, {h,region,water}=cell;
+      const left=geography[idx-1], right=geography[idx+1], up=geography[idx-chartWidth], down=geography[idx+chartWidth];
+      const adj=[left,right,up,down];
+      const edge=adj.some(a=>!a);
+      // Directional NW-lit hill shading for painterly topographic relief
+      const dx=((right?right.h:h)-(left?left.h:h));
+      const dz=((down?down.h:h)-(up?up.h:h));
+      const relief=Math.max(-22,Math.min(20,(-dx-dz)*4.2));
+      const color=water?[106,164,170]:h>54?[236,232,216]:h<0?[224,188,132]:colors[region];
+      const wobble=sin(i*0.18+j*0.14)*5+cos(i*0.09-j*0.13)*4;
+      wData.data[p4]=Math.min(255,Math.max(0,color[0]+relief+wobble));
+      wData.data[p4+1]=Math.min(255,Math.max(0,color[1]+relief+wobble));
+      wData.data[p4+2]=Math.min(255,Math.max(0,color[2]+relief*0.85+wobble));
+      wData.data[p4+3]=water?195:175;
+      if(edge){
+        // Warm iron-gall inked shoreline
+        iData.data.set([64,44,28,225],p4);
+      } else {
+        const shoreWater=adj.some(a=>a.water!==water);
+        const stepLine=!water && adj.some(a=>Math.floor(a.h/6)!==Math.floor(h/6));
+        if(shoreWater){
+          iData.data.set([62,102,110,175],p4);
+        } else if(stepLine && ((i+j)%2===0 || Math.abs(dx)+Math.abs(dz)>2.5)){
+          // Subtle broken topographic pen line (never chunky black blocks)
+          iData.data.set([108,84,58,82],p4);
+        }
+      }
     }
   }
+  wc.putImageData(wData,0,0);
+  ic.putImageData(iData,0,0);
+  // Composite soft watercolor wash into the parchment
+  pen.save();
+  pen.globalCompositeOperation="multiply";
+  pen.filter="blur(2.4px)";
+  pen.globalAlpha=0.72;
+  pen.drawImage(wash,0,0,1200,950);
+  pen.filter="none";
+  pen.globalAlpha=0.22;
+  pen.drawImage(wash,2,2,1200,950);
+  pen.restore();
+  // Delicate concentric coastal water-hatching (vintage copperplate sea-chart style)
+  pen.save();
+  pen.globalCompositeOperation="multiply";
+  for(const [rad,alpha] of [[4,0.28],[9,0.18],[15,0.10]]){
+    pen.fillStyle=blue;
+    pen.globalAlpha=alpha;
+    for(let j=rad;j<chartHeight-rad;j+=2){
+      for(let i=rad;i<chartWidth-rad;i+=2){
+        const idx=j*chartWidth+i;
+        if(geography[idx])continue;
+        if(visible(idx+rad)||visible(idx-rad)||visible(idx+rad*chartWidth)||visible(idx-rad*chartWidth)){
+          if((i+j*2)%3!==0) pen.fillRect(i*2,j*2,2.4,1.2);
+        }
+      }
+    }
+  }
+  pen.restore();
+  // Crisp hand-inked shoreline & soft topo lines over the watercolor wash
+  pen.save();
+  pen.globalAlpha=0.88;
+  pen.drawImage(inkCanvas,0,0,1200,950);
   pen.restore();
 }
 function drawChart(found){
   pen.lineCap=pen.lineJoin="round";
   pen.drawImage(paper,0,0);
   drawTerrain(found);
-  // Small engraved washes of sea and wind.
+  // Delicate engraved sea-wave flourishes in open water
   if(overlooks.some(([id])=>found.has(id)))for(const [x,y] of [[108,313],[85,636],[226,878],[836,818],[1090,265],[997,184],[1093,674],[128,238],[1051,688],[341,825]]){
-    local(x,y,1,()=>{pen.globalAlpha=.55;symbol("lake")});
+    local(x,y,0.88,()=>{pen.globalAlpha=.42;symbol("lake")});
   }
   for(const [x,z,kind,s] of [
     [-116,75,"tree",.68],[-94,86,"tree",.57],[-83,97,"tree",.46],[-89,70,"tree",.47],
@@ -2993,22 +3471,24 @@ function drawChart(found){
   if(found.has("lake")){
     const line=new Path2D();
     for(let z=-98;z<=-38;z+=2)line.lineTo(X(creek(z).x),Y(z));
-    pen.strokeStyle=blue;pen.lineWidth=3;pen.stroke(line);
+    pen.save();
+    pen.strokeStyle=blue;pen.lineWidth=2.6;pen.globalAlpha=0.75;pen.stroke(line);
+    pen.restore();
   }
-  if(found.has("wood"))mapStroke("M326 717 Q320 743 328 775",null,blue,4);
+  if(found.has("wood"))mapStroke("M326 717 Q320 743 328 775",null,blue,2.8);
   if(found.has("quay")){
-    mapStroke("M625 755L625 846 M579 797L671 797",null,"#aa7248",3);
+    mapStroke("M625 755L625 846 M579 797L671 797",null,"#7e5534",2.2);
     for(const x of [-14,-7,7,15])local(X(x),Y(107),.38,()=>symbol("village"));
   }
   for(const [id,name,a,b] of passages){
     const complete=found.has("trail:"+id);
     if(complete){
-      pen.setLineDash([4,6]);
-      mapStroke("M"+X(a[0])+" "+Y(a[1])+"L"+X(b[0])+" "+Y(b[1]),null,russet,3);
+      pen.setLineDash([5,6]);
+      mapStroke("M"+X(a[0])+" "+Y(a[1])+"Q"+X((a[0]+b[0])/2+2)+" "+Y((a[1]+b[1])/2-2)+" "+X(b[0])+" "+Y(b[1]),null,russet,2.2);
       pen.setLineDash([]);
     }
     for(const [i,[x,z]] of [a,b].entries())if(found.has("mouth:"+id+i))
-      local(X(x),Y(z),1,()=>mapStroke("M-6 3Q-5-12 0-9Q6-8 6 3Z",russet,"#ffecc3",1.5));
+      local(X(x),Y(z),1,()=>mapStroke("M-5 3Q-4-10 0-8Q5-7 5 3Z",russet,mapInk,1.2,0.55));
   }
   const offsets={
     mill:[4,24],market:[-52,-36],bell:[74,6],pier:[0,27],maples:[-6,-42],
@@ -3020,56 +3500,72 @@ function drawChart(found){
     if(!found.has("site:"+id))continue;
     const [u,v]=offsets[id];
     local(X(x),Y(z),kind==="note" ? .9 : .96,()=>symbol(kind));
-    words(name,X(x)+u,Y(z)+v,"bold 20px "+handwriting,kind==="note"?russet:mapInk,"center",4);
+    words(name,X(x)+u,Y(z)+v,handwriting,kind==="note"?russet:mapInk,"center",3);
   }
   for(const [id,name,x,z] of overlooks){
     if(!found.has(id))continue;
-    local(X(x),Y(z),.66,()=>mapStroke("M0-10L3-3 10 0 3 3 0 10 -3 3 -10 0 -3-3Z","#e4a839",mapInk));
+    local(X(x),Y(z),.72,()=>mapStroke("M0-10L2.5-2.5 10 0 2.5 2.5 0 10 -2.5 2.5 -10 0 -2.5-2.5Z","#df9d32",mapInk,1.15,0.75));
   }
-  for(const [id,name,x,y] of [["heath","Windward Highlands",911,109],["coast","Shell Coast",962,595],["meadow","Millfields",625,677]]){
-    if(found.has(id))words(name,x,y,"italic bold 25px Georgia",mapInk,"center",4);
+  for(const [id,name,x,y] of [["heath","WINDWARD HIGHLANDS",911,109],["coast","SHELL COAST",962,595],["meadow","MILLFIELDS",625,677]]){
+    if(found.has(id))words(name,x,y,"italic bold 19px "+cartoSerif,mapInkSoft,"center",3);
   }
-  // Cartouche, compass and the fox's notes stay in the margins.
-  pen.strokeStyle="#987648";pen.lineWidth=2;pen.strokeRect(19,19,1162,912);
-  pen.lineWidth=.8;pen.strokeRect(25,25,1150,900);
-  for(const [x,y,a] of [[25,25,0],[1175,25,1],[1175,925,2],[25,925,3]])
-    local(x,y,1,()=>{pen.rotate(a*Math.PI/2);mapStroke("M0 42L14 14 42 0 M0 14Q25 27 14 0",null,mapInk,1.6)});
-  words("Amberwind",129,94,"italic bold 32px Georgia");
-  words("I S L E",129,129,"bold 22px Georgia");
-  mapStroke("M49 120H78 M180 120H209 M64 147Q129 157 194 147",null,russet,1.6);
+  // Vintage nautical chart border with degree ticks and corner flourishes
+  pen.strokeStyle="#7c5d3a";pen.lineWidth=1.8;pen.strokeRect(18,18,1164,914);
+  pen.lineWidth=0.8;pen.strokeRect(26,26,1148,898);
+  pen.fillStyle="#7c5d3a88";
+  for(let x=60;x<1140;x+=48){
+    if((x/48|0)%2===0){pen.fillRect(x,18,24,8);pen.fillRect(x,924,24,8);}
+  }
+  for(let y=60;y<890;y+=48){
+    if((y/48|0)%2===0){pen.fillRect(18,y,8,24);pen.fillRect(1174,y,8,24);}
+  }
+  for(const [x,y,a] of [[26,26,0],[1174,26,1],[1174,924,2],[26,924,3]])
+    local(x,y,1,()=>{pen.rotate(a*Math.PI/2);mapStroke("M0 38Q12 24 14 14Q24 12 38 0 M0 16Q18 22 16 0 M4 4L14 14",null,mapInkSoft,1.25)});
+  // Hand-lettered title cartouche
+  words("Amberwind",136,92,"italic bold 33px "+cartoSerif,mapInk,"center",2);
+  words("I S L E S",136,125,"bold 19px "+cartoSerif,mapInkSoft,"center",2);
+  mapStroke("M52 117H80 M192 117H220 M60 142Q136 154 212 142 M95 149Q136 156 177 149",null,russet,1.2);
+  // Ornate hand-inked 16-point compass rose
   local(1069,827,1,()=>{
-    pen.strokeStyle=mapInk;
-    for(const r of [50,55]){pen.beginPath();pen.arc(0,0,r,0,Math.PI*2);pen.stroke()}
+    pen.strokeStyle=mapInkSoft;pen.lineWidth=1;
+    for(const r of [46,52]){pen.beginPath();pen.arc(0,0,r,0,Math.PI*2);pen.stroke()}
     for(let i=0;i<8;i++){
-      const length=i%2?39:68;
-      mapStroke("M-9 0L0 "+(-length)+"L9 0Z","#f6e8bf",mapInk,1);
-      mapStroke("M0 0L0 "+(-length)+"L9 0Z",i===0?russet:mapInk,mapInk,1);
+      const length=i%2?38:66;
+      mapStroke("M-7 0L0 "+(-length)+"L7 0Z","#f4e6c0",mapInk,0.95,0.6);
+      mapStroke("M0 0L0 "+(-length)+"L7 0Z",i===0?russet:mapInk,mapInk,0.95,0.78);
       pen.rotate(Math.PI/4);
     }
-    words("N",0,-75,"bold 21px Georgia",russet);
-    words("S",0,86,"16px Georgia");words("E",81,5,"16px Georgia");words("W",-81,5,"16px Georgia");
+    words("N",0,-74,"italic bold 22px "+cartoSerif,russet);
+    words("S",0,85,"15px "+cartoSerif,mapInkSoft);
+    words("E",80,5,"15px "+cartoSerif,mapInkSoft);
+    words("W",-80,5,"15px "+cartoSerif,mapInkSoft);
   });
   const notes=[...found].filter(k=>k.startsWith("trail:")).map(k=>passages.find(a=>"trail:"+a[0]===k)).filter(Boolean);
   if(notes.length){
-    words("Shortcuts",38,378,"italic bold 25px Georgia",russet,"left");
-    mapStroke("M38 386Q94 382 150 387",null,russet,1.2);
+    words("Field Notes",42,376,"italic bold 22px "+cartoSerif,russet,"left");
+    mapStroke("M42 384Q102 380 162 385",null,russet,1.0);
     notes.forEach(([id,name,a,b],i)=>{
-      words((i+1)+". "+name,38,414+i*29,"18px "+handwriting,mapInk,"left");
-      words(String(i+1),X((a[0]+b[0])/2)+14,Y((a[1]+b[1])/2)+3,"bold 17px Georgia",russet,"center",3);
+      words((i+1)+". "+name,42,412+i*28,handwriting,mapInk,"left");
+      words(String(i+1),X((a[0]+b[0])/2)+14,Y((a[1]+b[1])/2)+3,"bold 16px "+cartoSerif,russet,"center",2);
     });
   }
-  local(87,830,1,()=>{
-    pen.rotate(-.16);
-    mapStroke("M-30 0L-34-34 -10-19 10-19 34-34 30 0 0 31Z","#bc5d31");
-    mapStroke("M-30 0L-9 4 0 17 10 4 30 0 0 31Z","#f4ddb0");
-    mapStroke("M-6 18H6L0 24Z",mapInk);mapStroke("M-15-4L-11-1M15-4L11-1",null,mapInk,3);
+  // Charming hand-sketched courier fox emblem in the lower-left margin
+  local(92,832,1,()=>{
+    pen.rotate(-.12);
+    waterWash("M-26 2Q-34-12-30-34L-11-18Q0-22 11-18L30-34Q34-12 26 2Q14 14 0 26Q-14 14-26 2Z","#cf6b32",0.48);
+    waterWash("M-24 2Q-12 4 0 15Q12 4 24 2Q12 15 0 26Q-12 15-24 2Z","#fff2d4",0.65);
+    mapStroke("M-26 2Q-34-12-30-34L-11-18Q0-22 11-18L30-34Q34-12 26 2Q14 14 0 26Q-14 14-26 2Z",null,mapInk,1.35);
+    mapStroke("M-24 2Q-12 5 0 15Q12 5 24 2 M-28-4L-35 0 M28-4L35 0 M-25 3L-32 7 M25 3L32 7",null,mapInkSoft,1.0);
+    mapStroke("M-4 18Q0 16 4 18L0 23Z",mapInk,mapInk,1.0,0.85);
+    mapStroke("M-14-4Q-11-7-8-3 M8-3Q11-7 14-4",null,mapInk,1.5);
+    mapStroke("M-14 22Q0 32 18 22L28 31",russet,russet,1.6,0.45);
   });
   // This pin stays at the original trailhead even after a checkpoint changes.
   local(X(homePoint.x),Y(homePoint.z),1,()=>{
-    mapStroke("M0 0V-28",null,mapInk,2.5);
-    mapStroke("M1-28L25-21 1-14Z",russet,mapInk,1.5);
-    mapStroke("M-4 0Q0-5 4 0Q0 5-4 0Z",mapInk);
-    words("Start",12,4,"italic bold 20px Georgia",russet,"left",4);
+    mapStroke("M0 0V-28",null,mapInk,1.8);
+    mapStroke("M1-28Q12-26 24-21Q12-16 1-14Z",russet,mapInk,1.2,0.62);
+    mapStroke("M-4 0Q0-4 4 0Q0 4-4 0Z",mapInk,mapInk,1.0,0.85);
+    words("Start",12,4,"italic bold 19px "+cartoSerif,russet,"left",3);
   });
   for(const x of [300,600,900]){
     const fold=pen.createLinearGradient(x-14,0,x+16,0);
@@ -3355,6 +3851,7 @@ function frame(now) {
   }
   survey(now);
   animateWater(elapsed);
+  animateAtmosphere(now);
   showStamina();
   lightCaves();
   for(const {edge,px,pz,nx,nz} of breakers){
@@ -3408,11 +3905,17 @@ function frame(now) {
   const submerged=swimming && p.y<waterline()-.55;
   const underwater=camera.position.y<waterLevel(camera.position.x,camera.position.z);
   sky.visible=!underwater;
-  scene.background.setHex(underwater?0x20798b:0xffefd1);
-  scene.fog.color.setHex(underwater?0x20798b:0xffefda);
-  scene.fog.density=underwater ? .064 : .0068-.0039*T.MathUtils.smoothstep(camera.position.y,12,65);
-  lake.material.opacity=underwater ? .41 : submerged ? .14 : .73;
-  sea.material.opacity=underwater ? .41 : submerged ? .14 : .91;
+  const airFogColor = underwater ? 0x20798b : 0xf7e7c8;
+  scene.background.setHex(airFogColor);
+  scene.fog.color.setHex(airFogColor);
+  scene.fog.density=underwater ? .064 : .0054-.0034*T.MathUtils.smoothstep(camera.position.y,12,68);
+  lake.material.opacity=underwater ? .41 : submerged ? .14 : .75;
+  seaUniforms.uTime.value=now*.001;
+  seaUniforms.uFogColor.value.copy(scene.fog.color);
+  seaUniforms.uFogDensity.value=scene.fog.density;
+  seaUniforms.uOpacity.value=underwater ? .41 : submerged ? .14 : .92;
+  skyUniforms.uTime.value=now*.001;
+  cloudGroup.rotation.y=now*.0000045;
   sky.position.copy(camera.position);
   sun.target.position.copy(p);
   sun.position.copy(p).add(sunlight);
