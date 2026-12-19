@@ -3364,30 +3364,37 @@ async function makePaper(){
   return paper;
 }
 let paper;
+const msCases=[
+  [],[[3,2]],[[2,1]],[[3,1]],[[0,1]],[[0,3],[2,1]],[[0,2]],[[0,3]],
+  [[0,3]],[[0,2]],[[0,1],[3,2]],[[0,1]],[[3,1]],[[2,1]],[[3,2]],[]
+];
 function drawTerrain(found){
   // Layer 1: Soft watercolor biome & directional relief wash (blurred & multiplied into parchment)
   const wash=document.createElement("canvas");
   wash.width=chartWidth;wash.height=chartHeight;
   const wc=wash.getContext("2d"), wData=wc.createImageData(chartWidth,chartHeight);
-  // Layer 2: Crisp hand-inked shoreline & subtle topo-hachures
-  const inkCanvas=document.createElement("canvas");
-  inkCanvas.width=chartWidth;inkCanvas.height=chartHeight;
-  const ic=inkCanvas.getContext("2d"), iData=ic.createImageData(chartWidth,chartHeight);
   // Muted, organic watercolor pigments
   const colors={wood:[206,138,76],quay:[214,174,122],meadow:[164,182,114],
     lake:[122,162,146],mount:[162,155,146],heath:[194,174,102],coast:[158,176,118],shrine:[130,158,112]};
-  const visible=idx=>{
-    const cell=geography[idx];
-    return cell && (cell.start || found.has(cell.region));
-  };
+  const count=chartWidth*chartHeight;
+  const vis=new Uint8Array(count);
+  const land=new Uint8Array(count);
+  const lakeMask=new Uint8Array(count);
+  const elev=new Float32Array(count).fill(-5);
+  for(let k=0;k<count;k++){
+    const cell=geography[k];
+    if(!cell)continue;
+    land[k]=1;
+    if(cell.water)lakeMask[k]=1;
+    else elev[k]=cell.h;
+    if(cell.start||found.has(cell.region))vis[k]=1;
+  }
   for(let j=1;j<chartHeight-1;j++){
     for(let i=1;i<chartWidth-1;i++){
-      const idx=j*chartWidth+i, cell=geography[idx];
-      if(!cell||(!cell.start&&!found.has(cell.region)))continue;
-      const p4=idx*4, {h,region,water}=cell;
+      const idx=j*chartWidth+i;
+      if(!vis[idx])continue;
+      const cell=geography[idx], p4=idx*4, {h,region,water}=cell;
       const left=geography[idx-1], right=geography[idx+1], up=geography[idx-chartWidth], down=geography[idx+chartWidth];
-      const adj=[left,right,up,down];
-      const edge=adj.some(a=>!a);
       // Directional NW-lit hill shading for painterly topographic relief
       const dx=((right?right.h:h)-(left?left.h:h));
       const dz=((down?down.h:h)-(up?up.h:h));
@@ -3398,23 +3405,9 @@ function drawTerrain(found){
       wData.data[p4+1]=Math.min(255,Math.max(0,color[1]+relief+wobble));
       wData.data[p4+2]=Math.min(255,Math.max(0,color[2]+relief*0.85+wobble));
       wData.data[p4+3]=water?195:175;
-      if(edge){
-        // Warm iron-gall inked shoreline
-        iData.data.set([64,44,28,225],p4);
-      } else {
-        const shoreWater=adj.some(a=>a.water!==water);
-        const stepLine=!water && adj.some(a=>Math.floor(a.h/6)!==Math.floor(h/6));
-        if(shoreWater){
-          iData.data.set([62,102,110,175],p4);
-        } else if(stepLine && ((i+j)%2===0 || Math.abs(dx)+Math.abs(dz)>2.5)){
-          // Subtle broken topographic pen line (never chunky black blocks)
-          iData.data.set([108,84,58,82],p4);
-        }
-      }
     }
   }
   wc.putImageData(wData,0,0);
-  ic.putImageData(iData,0,0);
   // Composite soft watercolor wash into the parchment
   pen.save();
   pen.globalCompositeOperation="multiply";
@@ -3422,30 +3415,79 @@ function drawTerrain(found){
   pen.globalAlpha=0.72;
   pen.drawImage(wash,0,0,1200,950);
   pen.filter="none";
-  pen.globalAlpha=0.22;
+  pen.globalAlpha=0.20;
   pen.drawImage(wash,2,2,1200,950);
   pen.restore();
   // Delicate concentric coastal water-hatching (vintage copperplate sea-chart style)
   pen.save();
   pen.globalCompositeOperation="multiply";
-  for(const [rad,alpha] of [[4,0.28],[9,0.18],[15,0.10]]){
+  for(const [rad,alpha] of [[4,0.26],[9,0.16],[15,0.09]]){
     pen.fillStyle=blue;
     pen.globalAlpha=alpha;
     for(let j=rad;j<chartHeight-rad;j+=2){
       for(let i=rad;i<chartWidth-rad;i+=2){
         const idx=j*chartWidth+i;
-        if(geography[idx])continue;
-        if(visible(idx+rad)||visible(idx-rad)||visible(idx+rad*chartWidth)||visible(idx-rad*chartWidth)){
-          if((i+j*2)%3!==0) pen.fillRect(i*2,j*2,2.4,1.2);
+        if(land[idx])continue;
+        if(vis[idx+rad]||vis[idx-rad]||vis[idx+rad*chartWidth]||vis[idx-rad*chartWidth]){
+          if((i+j*2)%3!==0) pen.fillRect(i*2,j*2,2.2,1.1);
         }
       }
     }
   }
   pen.restore();
-  // Crisp hand-inked shoreline & soft topo lines over the watercolor wash
+  // Layer 2: Crisp, razor-thin vector contours drawn directly at full 1200x950 resolution
+  // via Marching Squares (no 2x raster upscaling blur).
+  function traceContours(field,iso,requireAllVis,requireDry,strokeStyle,lineWidth){
+    pen.beginPath();
+    const interp=(u,v)=>{
+      const d=v-u;
+      if(Math.abs(d)<1e-5)return 0.5;
+      return Math.max(0.02,Math.min(0.98,(iso-u)/d));
+    };
+    for(let j=0;j<chartHeight-1;j++){
+      const row=j*chartWidth, next=row+chartWidth;
+      for(let i=0;i<chartWidth-1;i++){
+        const k0=row+i, k1=k0+1, k2=next+i+1, k3=next+i;
+        if(requireAllVis){
+          if(!(vis[k0]&&vis[k1]&&vis[k2]&&vis[k3]))continue;
+        } else {
+          if(!(vis[k0]||vis[k1]||vis[k2]||vis[k3]))continue;
+        }
+        if(requireDry && (lakeMask[k0]||lakeMask[k1]||lakeMask[k2]||lakeMask[k3]))continue;
+        const a=field[k0], b=field[k1], c=field[k2], d=field[k3];
+        const mask=(a>=iso?8:0)|(b>=iso?4:0)|(c>=iso?2:0)|(d>=iso?1:0);
+        if(mask===0||mask===15)continue;
+        const segs=msCases[mask];
+        for(let s=0;s<segs.length;s++){
+          const e0=segs[s][0], e1=segs[s][1];
+          let x0,y0,x1,y1;
+          if(e0===0){x0=i+interp(a,b);y0=j}
+          else if(e0===1){x0=i+1;y0=j+interp(b,c)}
+          else if(e0===2){x0=i+interp(d,c);y0=j+1}
+          else {x0=i;y0=j+interp(a,d)}
+          if(e1===0){x1=i+interp(a,b);y1=j}
+          else if(e1===1){x1=i+1;y1=j+interp(b,c)}
+          else if(e1===2){x1=i+interp(d,c);y1=j+1}
+          else {x1=i;y1=j+interp(a,d)}
+          pen.moveTo(x0*2,y0*2);
+          pen.lineTo(x1*2,y1*2);
+        }
+      }
+    }
+    pen.strokeStyle=strokeStyle;
+    pen.lineWidth=lineWidth;
+    pen.stroke();
+  }
   pen.save();
-  pen.globalAlpha=0.88;
-  pen.drawImage(inkCanvas,0,0,1200,950);
+  // Fine topographic elevation contours (every 5m, with darker index contours every 15m)
+  for(let h=0;h<=60;h+=5){
+    const index=h%15===0;
+    traceContours(elev,h,true,true,index?"rgba(44,28,16,0.82)":"rgba(62,42,26,0.56)",index?1.05:0.62);
+  }
+  // Crisp lake shoreline
+  traceContours(lakeMask,0.5,false,false,"rgba(36,78,88,0.88)",1.05);
+  // Crisp iron-gall island coastline
+  traceContours(land,0.5,false,false,"#2e1d11",1.35);
   pen.restore();
 }
 function drawChart(found){
