@@ -3042,6 +3042,8 @@ function readMap(now){
     const range=T.MathUtils.lerp(7.6*cos(pitch),2.25,t);
     camera.position.set(focus.x+range*sin(angle),T.MathUtils.lerp(viewBefore.camera.y,focus.y+.89,t),focus.z+range*cos(angle));
     camera.position.lerp(viewBefore.camera,1-T.MathUtils.smoothstep(t,0,.3));
+    constrainCamera(focus,camera.position);
+    pose.visible=camera.position.distanceTo(focus)>.9;
     camera.lookAt(focus);
     camera.quaternion.slerp(viewBefore.rotation,1-t);
     renderer.render(scene,camera);
@@ -3092,6 +3094,72 @@ byId("foldMap").onclick=closeMap;
 atlas.onclick=e=>{if(e.target===atlas)closeMap()};
 
 const sight = new T.Raycaster();
+// Sweep from the fox, since the smoothed look target can lag behind a corner.
+// Leave room for the near plane. Foliage and one-way branches stay permeable.
+const cameraSolids=obstacles.filter(o=>!o.branch&&!o.trunk);
+let orbitReach=Infinity;
+function constrainCamera(from,to,dt){
+  const delta=to.clone().sub(from),length=delta.length();
+  if(!length)return;
+  const {x:dx,y:dy,z:dz}=delta,pad=.18;
+  let limit=1;
+  for(const o of cameraSolids){
+    const x=from.x-o.x,z=from.z-o.z;
+    if(Math.abs(x)>o.r+pad+Math.abs(dx)||Math.abs(z)>o.r+pad+Math.abs(dz))continue;
+    // Clip the segment to the solid's sides, sloped top and optional underside.
+    let enter=0,exit=limit;
+    function clip(gap,rate){
+      if(rate>0)exit=Math.min(exit,gap/rate);
+      else if(rate<0)enter=Math.max(enter,gap/rate);
+      else if(gap<0)exit=-1;
+    }
+    clip(heightAt(o,from.x,from.z)+pad-from.y,dy-(o.gx||0)*dx-(o.gz||0)*dz);
+    if(o.bottom!==undefined)clip(from.y-o.bottom+pad,-dy);
+    if(enter>=exit)continue;
+    if(o.edges){
+      for(const e of o.edges){
+        clip(e.limit+pad-x*e.nx-z*e.nz,dx*e.nx+dz*e.nz);
+        if(enter>=exit)break;
+      }
+    }else{
+      const a=dx*dx+dz*dz,b=x*dx+z*dz,c=x*x+z*z-(o.r+pad)**2;
+      const disc=b*b-a*c;
+      if(disc<0||(!a&&c>0))continue;
+      if(a){
+        enter=Math.max(enter,(-b-Math.sqrt(disc))/a);
+        exit=Math.min(exit,(-b+Math.sqrt(disc))/a);
+      }
+    }
+    if(enter<exit)limit=enter;
+  }
+  // The ground is planar between grid edges and diagonals. Test every
+  // crossing so even a narrow crest cannot slip between samples.
+  const cuts=[0,limit];
+  for(const [start,step] of [[from.x,dx],[from.z,dz],[from.x+from.z,dx+dz]]){
+    const end=start+step*limit;
+    for(let k=Math.floor(Math.min(start,end)/spacing)+1;k*spacing<Math.max(start,end);k++)
+      cuts.push((k*spacing-start)/step);
+  }
+  cuts.sort((a,b)=>a-b);
+  let prev=0,gap=0;
+  for(const t of cuts){
+    const x=from.x+t*dx,z=from.z+t*dz;
+    const bed=inLake(x,z)?-6.7:-12.5;
+    const next=from.y+t*dy-Math.max(bed,terrain(x,z))-.32;
+    if(next<0){
+      limit=prev+(t-prev)*gap/(gap-next);
+      break;
+    }
+    prev=t;gap=next;
+  }
+  let reach=length*limit;
+  if(dt!==undefined){
+    // Pull in immediately and ease back out once the obstruction clears.
+    orbitReach=Math.min(reach,orbitReach+dt*13);
+    reach=orbitReach;
+  }
+  to.copy(from).addScaledVector(delta,reach/length);
+}
 let hillPitch=-Math.PI/2;
 function clearHills(aim,radius,elapsed){
   // Tilt the orbit up over the hillside, keeping the player's zoom and
@@ -3162,12 +3230,20 @@ function frame(now) {
     camera.position.y=T.MathUtils.lerp(Math.max(camera.position.y,waterline()+1.65),
       T.MathUtils.clamp(camera.position.y,bed+.48,waterline()+.45),blend);
   }
+  const anchor=p.clone();
+  anchor.y+=1.55;
+  constrainCamera(anchor,camera.position,elapsed);
+  const distance=camera.position.distanceTo(anchor);
+  // Avoid looking through the inside of the fox in very tight corners.
+  pose.visible=distance>.9;
+  aim.lerp(anchor,1-T.MathUtils.smoothstep(distance,1,4));
+  dir.copy(camera.position).sub(aim).normalize();
   // Fade just the obstructing pine tiers, so nearby branches still react visibly.
   sight.set(camera.position,dir.clone().negate());
-  sight.far=radius;
+  sight.far=camera.position.distanceTo(aim);
   for (const c of crowns) {
     const along = T.MathUtils.clamp(((c.x-aim.x)*dir.x+(c.z-aim.z)*dir.z) /
-      (dir.x*dir.x+dir.z*dir.z), 0, radius);
+      Math.max(.00001,dir.x*dir.x+dir.z*dir.z), 0, sight.far);
     const height = aim.y+dir.y*along;
     const clear=height<c.low-.4 || height>c.high ||
       dist(aim.x+dir.x*along,aim.z+dir.z*along,c)>c.r+.3;
