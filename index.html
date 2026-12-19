@@ -80,6 +80,9 @@
       #sensitivity { width:100%; margin:12px 0 18px; accent-color:#ffd16b }
       #done, output { color:#ffd16b }
       #done:hover, #done:focus-visible { color:#18393b }
+      #resetDialog p {line-height:1.5}
+      #confirmReset {background:#a33e2c}
+      #confirmReset:is(:hover,:focus-visible) {background:#ffb79c}
       #notice { font-size:13px; line-height:1.5; color:#d0e5dc }
       footer { max-width:92vw; flex-wrap:wrap; justify-content:center; width:max-content; row-gap:10px }
       body.playing footer { display:none }
@@ -127,6 +130,7 @@
     </section>
     <dialog id="panel" aria-labelledby="title">
       <h1 id="title">Amberwind Isle</h1>
+      <button id="resetProgress">Reset progress…</button>
       <h2>Controls</h2>
       <label>Camera mode
         <select id="cameraMode">
@@ -138,7 +142,12 @@
       <input type="range" id="sensitivity" min="25" max="250" step="5">
       <div id="bindings"></div>
       <p id="notice" role="status"></p>
-      <div class="actions"><button id="defaults">Reset to defaults</button><button id="done">Done</button></div>
+      <div class="actions"><button id="defaults">Reset controls</button><button id="done">Done</button></div>
+    </dialog>
+    <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
+      <h2 id="resetTitle">Reset progress?</h2>
+      <p id="resetDescription">Erase all surveys, sketches and shortcuts on this device and return to Start. Your controls will stay the same. This can't be undone.</p>
+      <div class="actions"><button id="cancelReset" autofocus>Cancel</button><button id="confirmReset">Reset progress</button></div>
     </dialog>
     <div id="energy" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
     <footer>
@@ -2304,6 +2313,7 @@ const keyCode = e => e.code.replace(/^Shift(Left|Right)$/, "Shift");
 function jump() { buffer = 0.13; }
 onkeydown = (e) => {
   const code = keyCode(e);
+  if (resetDialog.open) return;
   if (panel.open && listening) {
     e.preventDefault();
     if (e.repeat) return;
@@ -3027,6 +3037,29 @@ let reading=false,openTime=0,unfolded=false,viewBefore,stowing=null;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 if([...known].some(id=>!inked.has(id)))mapButton.classList.add("fresh");
 let chartReady=false, drawnCount=-1;
+const resetDialog=byId("resetDialog");
+byId("resetProgress").onclick=()=>{
+  listening=null;
+  refresh();
+  resetDialog.showModal();
+};
+byId("cancelReset").onclick=()=>resetDialog.close();
+byId("confirmReset").onclick=()=>{
+  let persisted=true;
+  try{localStorage.removeItem(journalKey)}catch{persisted=false}
+  known.clear();
+  inked.clear();
+  crossing.clear();
+  clearTimeout(noticeTimer);
+  byId("discovery").hidden=true;
+  mapButton.classList.remove("fresh");
+  drawnCount=-1;
+  if(chartReady)refreshChart();
+  reset(true);
+  resetDialog.close();
+  if(persisted)panel.close();
+  else byId("notice").textContent="Progress reset for this session only. Browser storage is unavailable.";
+};
 async function prepareChart(){
   geography=await sampleIsland();
   paper=await makePaper();
