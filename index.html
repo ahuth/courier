@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Courier · Amberwind Isle</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #92dce6;
+        color: #fff9dd;
+        font: 600 14px system-ui;
+        user-select: none;
+      }
+      canvas {
+        display: block;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      header,
+      footer,
+      aside {
+        position: fixed;
+        display: flex;
+        align-items: center;
+        pointer-events: none;
+      }
+      header {
+        top: 30px;
+        left: 34px;
+        gap: 14px;
+        text-shadow: 0 2px 5px #24494977;
+      }
+      small {
+        letter-spacing: 4px;
+        font-size: 11px;
+        font-weight: 900;
+      }
+      h1 {
+        margin: 0;
+        font: bold 30px Georgia;
+        letter-spacing: -1px;
+      }
+      aside,
+      footer {
+        background: #17373ae8;
+        border: 1px solid #fff5;
+        box-shadow: 0 4px 15px #16454422;
+        border-radius: 40px;
+      }
+      aside {
+        right: 30px;
+        top: 30px;
+        padding: 10px 19px;
+        gap: 9px;
+        font-size: 19px;
+        font-variant-numeric: tabular-nums;
+      }
+      span {
+        opacity: 0.72;
+        font-size: 14px;
+      }
+      footer {
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        gap: 21px;
+        padding: 12px 21px;
+        white-space: nowrap;
+        font-size: 13px;
+      }
+      kbd {
+        display: inline-block;
+        background: #fff9e5;
+        color: #213e3d;
+        font: bold 12px system-ui;
+        border-radius: 5px;
+        padding: 3px 6px;
+        margin-right: 4px;
+        box-shadow: 0 2px #abbcb3;
+      }
+      @media (max-width: 790px) {
+        footer {
+          white-space: normal;
+          width: 85%;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        header {
+          left: 12px;
+        }
+        aside {
+          right: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <svg width="49" height="49" viewBox="0 0 50 50">
+        <circle
+          cx="25"
+          cy="25"
+          r="23"
+          fill="#193d41"
+          stroke="#fff8da"
+          stroke-width="2"
+        />
+        <path fill="#ffd262" d="M38 11 29 29 11 38 20 20Z" />
+        <path fill="#fff8da" d="M38 11 29 29 20 20Z" />
+      </svg>
+      <div>
+        <small>COURIER</small>
+        <h1>Amberwind Isle</h1>
+      </div>
+    </header>
+    <aside>
+      <svg width="26" height="28" viewBox="0 0 26 28">
+        <path
+          fill="#ffce49"
+          stroke="#fff4ae"
+          stroke-width="2"
+          d="M13 2 17 10 25 14 17 18 13 26 9 18 1 14 9 10Z"
+        /></svg
+      ><b id="score">0</b><span id="total"></span>
+    </aside>
+    <footer>
+      <div><kbd>WASD</kbd> Move</div>
+      <div><kbd>Space</kbd> Jump ×2</div>
+      <div><kbd>Shift</kbd> Crouch</div>
+      <div><kbd>Shift + Space</kbd> Long jump</div>
+      <div><kbd>Drag</kbd> Look</div>
+      <div><kbd>R</kbd> Reset</div>
+    </footer>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
