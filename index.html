@@ -2032,7 +2032,17 @@ function wallEffects(dt) {
   arms[1].rotation.z = -.46*brace;
   legs[1].position.y += .21*brace;
   legs[1].position.x += .15*brace;
-  if(contact && v.y<0) {
+  if(slide>0 && hypot(v.x,v.z)>2){
+    dustTime-=dt;
+    if(dustTime<=0){
+      dustTime=.035;
+      const d=dust[nextPuff++ % dust.length];
+      const side=nextPuff%2?1:-1,sx=sin(facing),sz=cos(facing);
+      d.life=.38;
+      d.puff.position.set(p.x+.48*sx+.32*side*sz,p.y+.1,p.z+.48*sz-.32*side*sx);
+      d.velocity.set(.8*side*sz,.35+rand()*.55,-.8*side*sx);
+    }
+  }else if(contact && v.y<0) {
     dustTime -= dt;
     if(dustTime<=0) {
       dustTime=.046;
@@ -2058,6 +2068,7 @@ let swimming=false, surfacing=false, diveLocked=false, stroke=0;
 const returnPath=[];
 const waterline=()=>waterLevel(p.x,p.z)-1.02;
 function enterWater(){
+  clearDive();
   swimming=true;
   ground=climbing=long=false;
   contact=lastKick=pullUp=null;
@@ -2193,9 +2204,17 @@ let yaw = 0,
   long = false,
   step = 0;
 let pullUp = null;
+const diveDrop=3,slideDuration=.56;
+let takeoff=null,slide=0,divePose=0;
+function clearDive(){
+  takeoff=null;
+  slide=divePose=0;
+  tail.rotation.x=pose.rotation.x=pose.position.z=pose.position.y=0;
+}
 const homePoint=new T.Vector3(3,floor(3,90),90);
 const safe=homePoint.clone();
 function reset(home) {
+  clearDive();
   swimming=surfacing=diveLocked=false;
   returnPath.length=0;
   pose.position.y=0;
@@ -2405,6 +2424,13 @@ function move(dt) {
     len = hypot(a, b) || 1;
   const dx = (a * cos(yaw) + b * sin(yaw)) / len,
     dz = (b * cos(yaw) - a * sin(yaw)) / len;
+  if(slide>0){
+    if(buffer>0){
+      // The interrupt gets the fox up, without also spending a jump.
+      slide=buffer=0;
+      v.x=v.z=0;
+    }else slide=Math.max(0,slide-dt);
+  }
   if (cameraMode === "strafe") {
     facing = fox.rotation.y = yaw;
   } else {
@@ -2439,7 +2465,9 @@ function move(dt) {
     jumps = first ? 1 : 2;
     buffer = grace = 0;
     ground = false;
+    takeoff=null;
     if (first && crouch) {
+      takeoff=p.y;
       long = true;
       v.x = 15.5 * longJumpRange * (a || b ? dx : -sin(facing));
       v.z = 15.5 * longJumpRange * (a || b ? dz : -cos(facing));
@@ -2450,9 +2478,9 @@ function move(dt) {
   // Keep the grip fixed even if the camera orbits while hanging.
   const gripping = climbing && contact && !kickTime && b<=0;
   const speed = gripping ? 0 : ground && crouch ? 3.2 : 9.5 * (long ? longJumpRange : 1);
-  const ax = dx * speed - v.x,
-    az = dz * speed - v.z;
-  const rate = kickTime ? 5 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
+  const ax = (slide ? 0 : dx * speed) - v.x,
+    az = (slide ? 0 : dz * speed) - v.z;
+  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 5 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
@@ -2567,7 +2595,15 @@ function move(dt) {
   // cancelling upward momentum or resetting the airborne jump count.
   p.y = Math.max(terrain(p.x,p.z),p.y + v.y * dt);
   ground = p.y <= y && v.y <= 0;
+  if(!long || contact || pullUp)takeoff=null;
+  const diving=takeoff!==null && v.y<0 && p.y<takeoff+.6 &&
+    takeoff-Math.max(y,waterline())>=diveDrop;
+  if(slide && (!ground || hit))slide=0;
   if (ground) {
+    if(diving && !hit && hypot(v.x,v.z)>1){
+      slide=slideDuration;
+      takeoff=null;
+    }
     climbing=false;
     stamina.current=Math.min(stamina.max,stamina.current+62*dt);
     pullUp=null;
@@ -2597,7 +2633,9 @@ function move(dt) {
   }
   const run = hypot(v.x, v.z);
   step += dt * run * 2.25;
-  fox.scale.y += ((ground && crouch ? 0.58 : 1) - fox.scale.y) * dt * 20;
+  const prone=diving||slide>0;
+  divePose=T.MathUtils.clamp(divePose+dt*(prone?6:-7),0,1);
+  fox.scale.y += ((ground && crouch && !prone ? 0.58 : 1) - fox.scale.y) * dt * 20;
   const sideways = v.x * cos(fox.rotation.y) - v.z * sin(fox.rotation.y);
   const forward = -v.x * sin(fox.rotation.y) - v.z * cos(fox.rotation.y);
   legs.forEach((leg, i) => {
@@ -2632,6 +2670,29 @@ function move(dt) {
   } else pose.position.z=0;
   tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
+  tail.rotation.x=0;
+  pose.position.y=0;
+  if(divePose>0 && !contact && !pullUp){
+    const blend=T.MathUtils.smoothstep(divePose,0,1);
+    if(prone && run>.1)fox.rotation.y=facing=Math.atan2(-v.x,-v.z);
+    // Rotate about the belly. Level out just above impact and follow inclines.
+    const slope=ground && run>.1 && y===terrain(p.x,p.z)
+      ? Math.atan2(terrain(p.x+.45*v.x/run,p.z+.45*v.z/run)-y,.45) : 0;
+    const pitchDown=.48*T.MathUtils.smoothstep(p.y-y,0,2.3);
+    const angle=blend*(-pi/2+.07+slope-pitchDown);
+    pose.rotation.x=angle;
+    pose.position.y=1+(.56-1)*blend-cos(angle);
+    pose.position.z=-sin(angle);
+    tail.rotation.x=1.18*blend;
+    tail.rotation.y*=1-blend;
+    for(let i=0;i<2;i++){
+      const arm=arms[i],leg=legs[i];
+      arm.position.y=T.MathUtils.lerp(arm.position.y,1.09,blend);
+      arm.position.z=T.MathUtils.lerp(arm.position.z,-.24,blend);
+      leg.position.y=T.MathUtils.lerp(leg.position.y,.17,blend);
+      leg.position.z*=1-blend;
+    }
+  }
   shadow.position.set(p.x, (onLeaves ? leaves : floor(p.x,p.z,0,p.y+2)) + .05, p.z);
   target.lerp(p, 1 - Math.exp(-dt * 14));
 }
