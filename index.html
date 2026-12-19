@@ -748,10 +748,10 @@ function move(dt) {
     } else v.y = first ? 11 : 10.2;
   }
   buffer -= dt;
-  const speed = ground && crouch ? 2.55 : 7.45;
+  const speed = ground && crouch ? 3.2 : 9.5;
   const ax = dx * speed - v.x,
     az = dz * speed - v.z;
-  const rate = ground ? (a || b ? 49 : 62) : long ? 8 : a || b ? 26 : 10;
+  const rate = ground ? (a || b ? 63 : 94) : long ? 8 : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
