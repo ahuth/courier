@@ -109,6 +109,8 @@
       dialog label, #bindings div, .actions { display:flex; align-items:center; justify-content:space-between; gap:10px }
       #bindings div { padding:4px 0; border-top:1px solid #ffffff19 }
       #bindings button { min-width:100px }
+      #cameraMode { background:#305456; color:inherit; border:1px solid #ffffff42; border-radius:10px; padding:7px; font:inherit }
+      label:has(#cameraMode) { margin-bottom:16px }
       #sensitivity { width:100%; margin:12px 0 18px; accent-color:#ffd16b }
       #done, output { color:#ffd16b }
       #done:hover, #done:focus-visible { color:#18393b }
@@ -148,6 +150,12 @@
     <button id="settings"><kbd>P</kbd> Settings</button>
     <dialog id="panel" aria-labelledby="title">
       <h2 id="title">Controls</h2>
+      <label>Camera mode
+        <select id="cameraMode">
+          <option value="free">Free Camera</option>
+          <option value="strafe">Strafe</option>
+        </select>
+      </label>
       <label for="sensitivity">Mouse sensitivity <output id="value"></output></label>
       <input type="range" id="sensitivity" min="25" max="250" step="5">
       <div id="bindings"></div>
@@ -562,6 +570,7 @@ const keys = new Set(),
   p = fox.position,
   v = new T.Vector3(),
   target = new T.Vector3();
+let cameraMode = "free", facing = 0;
 let yaw = 0,
   pitch = 0.135,
   ground = true,
@@ -577,7 +586,7 @@ function reset(home) {
     safe.set(0, 0, 18);
     yaw = 0;
     pitch = 0.135;
-    fox.rotation.y = 0;
+    fox.rotation.y = facing = 0;
   }
   p.copy(safe);
   target.copy(p);
@@ -595,6 +604,7 @@ const defaults = {
   "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
 const storageKey = "courier.controls.v1";
+
 let bindings = {...defaults}, sensitivity = 100, listening = null;
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
@@ -602,10 +612,11 @@ try {
       && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
     bindings = saved.bindings;
     sensitivity = saved.sensitivity;
+    if (saved.cameraMode === "strafe") cameraMode = "strafe";
   }
 } catch { /* Storage may be disabled for local files. */ }
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify({bindings,sensitivity})); }
+  try { localStorage.setItem(storageKey, JSON.stringify({bindings,sensitivity,cameraMode})); }
   catch { byId("notice").textContent = "Storage unavailable. Changes apply for this session."; }
 }
 const label = code => code.replace(/^(Key|Digit)/,"").replace(/^Arrow/,"");
@@ -619,6 +630,7 @@ for (const action of Object.keys(defaults)) {
   byId("bindings").append(row);
 }
 function refresh() {
+  byId("cameraMode").value = cameraMode;
   slider.value = sensitivity;
   byId("value").textContent = sensitivity + "%";
   for (const [action,button] of Object.entries(buttons)) {
@@ -635,12 +647,20 @@ function refresh() {
   byId("resetKey").textContent = label(bindings.Respawn);
 }
 refresh();
+byId("cameraMode").onchange = e => {
+  cameraMode = e.target.value;
+  facing = fox.rotation.y;
+  listening = null;
+  refresh();
+  save();
+};
 slider.oninput = () => {
   sensitivity = Number(slider.value);
   byId("value").textContent = sensitivity + "%";
   save();
 };
 byId("defaults").onclick = () => {
+  cameraMode = "free"; facing = fox.rotation.y;
   bindings = {...defaults}; sensitivity = 100; listening = null;
   refresh(); save();
 };
@@ -734,6 +754,16 @@ function move(dt) {
     len = hypot(a, b) || 1;
   const dx = (a * cos(yaw) + b * sin(yaw)) / len,
     dz = (b * cos(yaw) - a * sin(yaw)) / len;
+  if (cameraMode === "strafe") {
+    facing = fox.rotation.y = yaw;
+  } else {
+    // Finish even a short tap's turn, then hold that heading while orbiting.
+    if (a || b) facing = Math.atan2(-dx, -dz);
+    const delta = facing - fox.rotation.y;
+    const turn = Math.atan2(sin(delta), cos(delta));
+    const limit = Math.PI * dt / 0.14;
+    fox.rotation.y += T.MathUtils.clamp(turn, -limit, limit);
+  }
   grace = ground ? 0.098 : grace - dt;
   if (buffer > 0 && (grace > 0 || jumps < 2)) {
     const first = grace > 0;
@@ -742,8 +772,8 @@ function move(dt) {
     ground = false;
     if (first && crouch) {
       long = true;
-      v.x = 15.5 * (dx || (!a && !b ? -sin(yaw) : 0));
-      v.z = 15.5 * (dz || (!a && !b ? -cos(yaw) : 0));
+      v.x = 15.5 * (a || b ? dx : -sin(facing));
+      v.z = 15.5 * (a || b ? dz : -cos(facing));
       v.y = 9.6;
     } else v.y = first ? 11 : 10.2;
   }
@@ -778,13 +808,11 @@ function move(dt) {
     if (floor(p.x, p.z, -0.65) === y) safe.copy(p);
   }
   if (p.y < -3.6) reset(false);
-  // Camera heading controls facing. Movement only changes velocity.
-  fox.rotation.y = yaw;
   const run = hypot(v.x, v.z);
   step += dt * run * 2.25;
   fox.scale.y += ((ground && crouch ? 0.58 : 1) - fox.scale.y) * dt * 20;
-  const sideways = v.x * cos(yaw) - v.z * sin(yaw);
-  const forward = -v.x * sin(yaw) - v.z * cos(yaw);
+  const sideways = v.x * cos(fox.rotation.y) - v.z * sin(fox.rotation.y);
+  const forward = -v.x * sin(fox.rotation.y) - v.z * cos(fox.rotation.y);
   legs.forEach((leg, i) => {
     const swing =
       (ground ? sin(step) * Math.min(run / 7, 1) : 0.8) * (i ? 1 : -1);
