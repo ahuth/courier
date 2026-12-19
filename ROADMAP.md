@@ -20,3 +20,10 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [ ] NPCs and conversation. Let the mechanics guide any story later.
 
 Keep controls simple. Free Camera is the default. Preserve the existing jump, double jump, long jump, wall slide and wall kick. Kicks do not restore spent jumps or allow repeated kicks up the same face.
+
+## Future traversal progression
+
+- [ ] Start with basic movement and jumping. Unlock double jump, long jump and other traversal abilities through play. Consider gadgets such as a zip line or a slingshot.
+- [ ] Design routes so players can spot destinations early and return with new abilities to reach them. Unlocks should also open shortcuts through familiar places.
+
+Keep all current moves available during traversal playtests until progression becomes its own milestone. The unlock order and how players earn each ability are still open.
