@@ -20,46 +20,23 @@
       canvas:active {
         cursor: grabbing;
       }
-      header,
-      footer,
-      aside {
+      footer {
         position: fixed;
         display: flex;
         align-items: center;
         pointer-events: none;
-      }
-      header {
-        top: 30px;
-        left: 34px;
-        gap: 14px;
-        text-shadow: 0 2px 5px #24494977;
       }
       h1 {
         margin: 0;
         font: bold 30px Georgia;
         letter-spacing: -1px;
       }
-      aside,
-      footer {
-        background: #17373ae8;
+      footer { background: #17373ae8;
         border: 1px solid #fff5;
         box-shadow: 0 4px 15px #16454422;
         border-radius: 40px;
       }
-      aside {
-        right: 30px;
-        top: 30px;
-        padding: 10px 19px;
-        gap: 9px;
-        font-size: 19px;
-        font-variant-numeric: tabular-nums;
-      }
-      span {
-        opacity: 0.72;
-        font-size: 14px;
-      }
-      footer {
-        bottom: 24px;
+      footer { bottom: 24px;
         left: 50%;
         transform: translateX(-50%);
         gap: 21px;
@@ -88,19 +65,13 @@
         h1 {
           font-size: 21px;
         }
-        header {
-          left: 12px;
-        }
-        aside {
-          right: 12px;
-        }
       }
       button { cursor:pointer; font:inherit; color:inherit; background:#305456; border:1px solid #ffffff42; border-radius:10px; padding:7px 13px }
       button:hover, button:focus-visible, button.listening { background:#ffd16b; color:#193b3b }
-      #settings { position:fixed; top:94px; right:30px; background:#17373aec; color:#fff9dd; border-radius:24px }
+      #settings { position:fixed; top:18px; right:18px; background:#17373aec; color:#fff9dd; border-radius:24px }
       dialog { width:min(390px,80vw); max-height:82vh; padding:24px; border:1px solid #ffffff55; border-radius:22px; color:#fff9dd; background:#18393b; box-shadow:0 18px 70px #10262366 }
       dialog::backdrop { background:#11282877; backdrop-filter:blur(5px) }
-      dialog h2 { font: bold 28px Georgia; margin:0 0 20px }
+      dialog h2 { font: bold 16px system-ui; color:#ffd16b; margin:16px 0 12px }
       dialog label, #bindings div, .actions { display:flex; align-items:center; justify-content:space-between; gap:10px }
       #bindings div { padding:4px 0; border-top:1px solid #ffffff19 }
       #bindings button { min-width:100px }
@@ -111,39 +82,14 @@
       #done:hover, #done:focus-visible { color:#18393b }
       #notice { font-size:13px; line-height:1.5; color:#d0e5dc }
       footer { max-width:92vw; flex-wrap:wrap; justify-content:center; width:max-content; row-gap:10px }
+      body.playing footer { display:none }
     </style>
   </head>
   <body>
-    <header>
-      <svg width="49" height="49" viewBox="0 0 50 50">
-        <circle
-          cx="25"
-          cy="25"
-          r="23"
-          fill="#193d41"
-          stroke="#fff8da"
-          stroke-width="2"
-        />
-        <path fill="#ffd262" d="M38 11 29 29 11 38 20 20Z" />
-        <path fill="#fff8da" d="M38 11 29 29 20 20Z" />
-      </svg>
-      <div>
-        <h1>Amberwind Isle</h1>
-      </div>
-    </header>
-    <aside>
-      <svg width="26" height="28" viewBox="0 0 26 28">
-        <path
-          fill="#ffce49"
-          stroke="#fff4ae"
-          stroke-width="2"
-          d="M13 2 17 10 25 14 17 18 13 26 9 18 1 14 9 10Z"
-        /></svg
-      ><b id="score">0</b><span id="total"></span>
-    </aside>
     <button id="settings"><kbd>P</kbd> Settings</button>
     <dialog id="panel" aria-labelledby="title">
-      <h2 id="title">Controls</h2>
+      <h1 id="title">Amberwind Isle</h1>
+      <h2>Controls</h2>
       <label>Camera mode
         <select id="cameraMode">
           <option value="free">Free Camera</option>
@@ -268,8 +214,7 @@ for (let i = 0; i < 34; i++) {
     );
 }
 const platforms = [],
-  walls = [],
-  gems = [];
+  walls = [];
 // Each outcrop is a convex footprint shared by the cliff mesh and collision.
 // Adjacent terraces overlap to form headlands, narrow gullies and hidden bays.
 function land(x,z,y,r,depth=r,angle=0) {
@@ -695,32 +640,6 @@ for (const [x, z] of [
   box(x + 0.6, y + 2.78, z, 1.2, 0.62, 0.06, red);
   box(x + 0.25, y + 2.78, z, 0.16, 0.63, 0.07, cream);
 }
-for (const [x, z] of [
-  [-1.75,11],[0,1],[-12,-1],[11,0],[1,-15],[-21,-12],[16,-9],
-  [-27,17],[-39,-8],[-42,-12],[-36,-2],[-56,1],[-51,-20],[-31,-31],
-  [33,25],[42,21],[35,-4],[52,-11],[59,-16],[40,-17],[28,-13],
-  [-13,-30],[18,-27],[27,-41],[-25,-48],[-16,-50],[0,-45],
-  [-6,-61],[10,-59],[12,-47],[-2,-40],[12,-39],[-8,-32],[-21,-25],[55,-30],
-]) {
-  const y = floor(x, z) + 1.05;
-  const group = new T.Group();
-  scene.add(group);
-  group.position.set(x, y, z);
-  const star = mesh(new T.OctahedronGeometry(0.4), 0xffaa00, 0, 0, 0, group);
-  star.scale.set(1, 1.55, 0.68);
-  star.material.emissive.setHex(0xff8800);
-  const halo = mesh(
-    new T.TorusGeometry(0.69, 0.029, 6, 36),
-    0xffe25c,
-    0,
-    0,
-    0,
-    group,
-  );
-  halo.material.emissive.setHex(0xffbf22);
-  gems.push({ x, y, z, group, star });
-}
-document.querySelector("#total").textContent = "/ " + gems.length;
 // Batch stationary geometry by material.
 const batches = new Map();
 world.updateMatrixWorld();
@@ -831,8 +750,7 @@ let yaw = 0,
   grace = 0,
   buffer = 0,
   long = false,
-  step = 0,
-  count = 0;
+  step = 0;
 let safe = new T.Vector3(0, 0, 18);
 function reset(home) {
   if (home) {
@@ -993,6 +911,7 @@ canvas.onclick = async () => {
 document.addEventListener("pointerlockerror", dragFallback);
 document.addEventListener("pointerlockchange", () => {
   if (!locked()) clearInput();
+  document.body.classList.toggle("playing",locked());
   lookHint.innerHTML = locked()
     ? "<kbd>Esc</kbd> Release mouse"
     : "<kbd>Click</kbd> Mouse look";
@@ -1137,16 +1056,6 @@ function move(dt) {
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
   shadow.position.set(p.x, floor(p.x, p.z, 0, p.y+2) + 0.05, p.z);
   target.lerp(p, 1 - Math.exp(-dt * 14));
-  for (const g of gems)
-    if (
-      g.group.visible &&
-      dist(p.x, p.z, g) < 1 &&
-      Math.abs(p.y + 1 - g.y) < 1.4
-    ) {
-      g.group.visible = false;
-      document.querySelector("#score").textContent =
-        ++count === gems.length ? "All found!" : count;
-    }
 }
 const sight = new T.Raycaster();
 let last = performance.now(),
@@ -1162,11 +1071,6 @@ function frame(now) {
   }
   spray.forEach((drop,i)=>drop.position.y=12-((now*.009+i*1.73)%7.8));
   rotor.rotation.z = now * 0.00031;
-  for (const g of gems) {
-    g.group.position.y = g.y + 0.14 * sin(now * 0.003 + g.x);
-    g.star.rotation.y = now * 0.002;
-    g.group.rotation.y = yaw;
-  }
   const aim = target.clone();
   aim.y += 1.55;
   const dir = new T.Vector3(
