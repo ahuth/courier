@@ -9,7 +9,7 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [x] Mountain landmark, summit approaches and lighthouse loop
 - [x] Minimal HUD, title in pause menu and no collectibles for now
 - [x] Coastal village with accessible rooftops, wall jumps and narrow alleys
-- [ ] Autumn forest with traversable branches, fallen logs and streams
+- [x] Autumn forest with traversable branches, fallen logs and streams
 - [ ] Highlands with ravines, long-jump gaps and steep slopes
 - [ ] Mountain expansion with exposed ledges, vertical routes and hidden passages. Use the shared stamina pool for climbing.
 - [ ] Coastal cliffs with sea caves, isolated beaches and precarious trails

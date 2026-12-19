@@ -340,6 +340,7 @@ function clearance(x,z,p) {
 function floor(x,z,margin=0,head=Infinity) {
   let y=-20;
   for(const p of platforms){
+    if(p.branch && head < p.y+1.999)continue;
     if(p.bottom && head<=p.bottom)continue;
     if(p.y<=y || Math.abs(x-p.x)>p.r+margin || Math.abs(z-p.z)>p.r+margin)continue;
     if(clearance(x,z,p)>-margin)y=p.y;
@@ -773,6 +774,168 @@ for(const z of [25,32]){
   }
 }
 
+// Amberwood wraps around the western end of South Quay. The low ground
+// beneath the stream is shallow enough to wade across.
+const groveStart=platforms.length;
+for(const args of [
+  [-27,26,1.35,7,10],[-29,35,1.35,7,7],[-37,30,.4,10,14],
+  [-37,19,3.8,6,4],[-46,18,3.1,8,8],[-47,29,1.6,9,12],
+  [-46,38,1.6,8,7],[-54,26,4.2,6,9],[-54,16,6,6,6],
+  [-52,37,4,5,6],[-24,38,.5,6,5],[-42,42,1.4,5,4]
+]) land(...args);
+// The brook spills over the southern bluff into the sea.
+for(let i=0;i<9;i++){
+  const x=-37.8+i*.44;
+  box(x,-1.8,42.95,.47,4.6,.3,i%3?0x37b9bb:0x84e3db);
+  box(x,.45,42,.47,.1,2.1,0x37b9bb);
+  ball(x,-3.92,43.22,.72,.45,.81,0xe0f7de);
+}
+const forestGround=platforms.slice(groveStart);
+const bark=0x63382d, heartwood=0xe0a062;
+const waterBlue=0x37b9bb;
+const brookX=z=>-37+1.45*sin((z-22)*.38);
+for(let i=0;i<43;i++){
+  const z=21.5+i*.52,x=brookX(z);
+  const width=4.65+.58*cos(z*1.3);
+  if(floor(x,z)<0)break;
+  box(x,.45,z,width,.1,.63,waterBlue);
+  box(x+sin(i)*1.4,.51,z,.48+rand(),.02,.06,0x95e8d8);
+  for(const side of [-1,1]){
+    const u=x+side*width*.49;
+    const y=floor(u,z);
+    if(y<0) continue;
+    ball(u,y+.08,z,.42,.16+rand()*.32,.5,rand()<.5?0x858579:0x839a43);
+    if(i%3===0)for(let j=-1;j<=1;j++)
+      cyl(u+j*.13,y+.32,z,0,.09,.57+rand()*.5,0x709744,5).rotation.z=j*.26;
+  }
+}
+// Spring and cascade at the upper pool.
+for(let i=-5;i<=5;i++){
+  const x=-37+i*.32;
+  box(x,3.81,21,.34,.08,3.75,waterBlue);
+  box(x,2.16,22.85,.34,3.45,.2,i%3?waterBlue:0x84e3db);
+  ball(x,.56,23,.48,.22+rand()*.21,.56,0xe0f7de);
+}
+for(const [x,z,h,r] of [[-33,26,.87,1],[-35.6,25,1.13,.94],[-38.4,25.7,.95,1.1],
+  [-41,25,1.23,1],[-39,38,1.12,1.4],[-36,39,.95,1],[-34,38,1.22,1.12]]){
+  cyl(x,h/2,z,r,r*1.22,h,0x89877b,8);
+  footprint(x,z,h,r*1.54,r*1.54);
+}
+// The long axis of each limb defines both its geometry and its landing area.
+// Like a platformer tree branch, it can be passed from below.
+function limb(x,z,u,w,y,r=.81){
+  const length=hypot(u-x,w-z),cx=(x+u)/2,cz=(z+w)/2;
+  const dx=(u-x)/length,dz=(w-z)/length;
+  const axis=new T.Vector3(dx,0,dz);
+  function wood(a,b,rad,len,color){
+    const piece=cyl(a,y-r,b,rad,rad,len,color,8);
+    piece.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);
+  }
+  wood(cx,cz,r,length,bark);
+  wood(u+dx*.01,w+dz*.01,r*.82,.04,heartwood);
+  wood(u+dx*.04,w+dz*.04,r*.46,.04,0xb96a37);
+  for(let j=1;j<5;j++){
+    const sign=j%2?1:-1;
+    const tx=x+(u-x)*j/5,tz=z+(w-z)*j/5;
+    const spur=cyl(tx-dz*sign*r,y-r,tz+dx*sign*r,.1,.29,1.36,bark,6);
+    spur.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-dz*sign,.38,dx*sign).normalize());
+    if(j%2)ball(tx-dz*sign*(r+.44),y-r+.22,tz+dx*sign*(r+.44),.62,.36,.6,0xe99225);
+    const f=j/5;
+    ball(x+(u-x)*f,y-.05,z+(w-z)*f,r*.54,.105,r*.54,0x89973c);
+  }
+  platforms.push({x:cx,z:cz,y,r:length/2+r,branch:true,edges:[
+    {nx:dx,nz:dz,limit:length/2},{nx:-dx,nz:-dz,limit:length/2},
+    {nx:-dz,nz:dx,limit:r*.9},{nx:dz,nz:-dx,limit:r*.9}
+  ]});
+}
+// Fallen timber bridges the pool and links the village roofs to the grove.
+limb(-31,31,-44,33,2.32,.89);
+limb(-22,25,-29,26,2.15,.82);
+limb(-49,14,-42,19,5.5,.88);
+const autumnCrowns=[];
+function maple(x,z,top,r,tone,hollow=false){
+  const groundY=floor(x,z,0,0);
+  const shades=[
+    [0xad3724,0xe54c26,0xff8135],[0xce631b,0xff9e23,0xffcf45],
+    [0x8b2932,0xc43929,0xed6031]
+  ][tone];
+  if(hollow){
+    // Split roots form a walk-through trunk facing the creek.
+    for(const side of [-1,1]){
+      cyl(x,groundY+2.15,z+side*2,1.12,1.4,4.3,bark,8);
+      walls.push({x,z:z+side*2,y:groundY+4.3,r:1.19,trunk:true});
+    }
+    cyl(x,groundY+4.32,z,2.65,3.08,1.8,bark,9);
+    footprint(x,z,groundY+5.22,4.7,4.9);
+    platforms.at(-1).bottom=groundY+3.42;
+  }
+  const base=hollow?groundY+4.2:groundY;
+  cyl(x,(base+top)/2,z,r*.62,r,top-base,bark,9);
+  walls.push({x,z,y:top,r:r*.84,trunk:true,bottom:base});
+  for(let i=0;i<7;i++){
+    const a=i*2.4+x, size=2.4+r*.85;
+    const cx=x+sin(a)*size*.74,cz=z+cos(a)*size*.74;
+    const height=top+sin(i*3)*1.1+i*.43;
+    const crown=ball(cx,height,cz,size,2.25,size,shades[i%3],scene);
+    autumnCrowns.push(crown);
+    if(i<4){
+      const twig=cyl((x+cx)/2,top-1.5,(z+cz)/2,.23,.42,4.3,bark,7);
+      twig.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(cx-x,3,cz-z).normalize());
+    }
+  }
+}
+for(const args of [
+  [-28,23,13,.94,1],[-32,33,15,1.1,0],[-41,29,17,1.22,1],
+  [-47,32,16,1.75,2,true],[-50,22,17,1.15,0],[-42,18,18,1.3,1],
+  [-54,18,16,1.25,2],[-55,30,13,1.1,1],[-50,39,12,.85,0],
+  [-44,41,12,.9,1],[-29,38,12,.88,2],[-25,34,10,.68,1],
+  [-29,17,13,1,0],[-47,14,14,.9,0],[-36,18,13,.75,2]
+]) maple(...args);
+// Climb from either end. The high crossing spans the stream in two leaps.
+limb(-28,23,-24,27,4.45);
+limb(-28,23,-32,27,6.65);
+limb(-32,33,-30,29,8.7);
+limb(-32,33,-36,31,10.7);
+limb(-41,29,-38,32,12.6);
+limb(-41,29,-45,26,11.1);
+limb(-47,32,-44,29,9.75);
+limb(-50,22,-47,26,9.35);
+limb(-50,22,-53,25,7);
+limb(-42,18,-46,21,11.45);
+limb(-42,18,-39,16,9);
+limb(-36,18,-34,14,6.9);
+// A sheltered mushroom ring beyond the hollow trunk.
+for(let i=0;i<440;i++){
+  const x=-55+rand()*32,z=15+rand()*27;
+  const y=floor(x,z,0,0);
+  if(y<0 || y===.4 || !forestGround.some(o=>o.y===y&&clearance(x,z,o)>.25))continue;
+  ball(x,y+.025,z,.13+rand()*.21,.04,.12,[0xd96b25,0xffb132,0xa74326][i%3]).rotation.y=i;
+  if(i%5===0)ball(x,y,z,.48,.3,.43,0x91a13c);
+}
+for(let i=0;i<14;i++){
+  const a=i*pi/7,x=-51.5+cos(a)*1.65,z=32+sin(a)*1.65,y=floor(x,z,0,0);
+  const h=.28+rand()*.35;
+  cyl(x,y+h*.42,z,.09,.14,h,cream,6);
+  ball(x,y+h,z,h*.74,h*.45,h*.74,0xf4542c);
+  ball(x,y+h*1.4,z,.075,.04,.075,cream);
+}
+// Low saplings frame the clearings without blocking the higher route.
+for(const [x,z] of [[-23,22],[-28,28],[-26,36],[-33,39],[-44,36],[-46,24],
+  [-49,19],[-54,35],[-52,26],[-32,21],[-43,21],[-44,16],[-32,16]]){
+  const y=floor(x,z,0,0);
+  if(y<0)continue;
+  cyl(x,y+1.85,z,.12,.27,3.7,bark,7);
+  walls.push({x,z,y:y+3.7,r:.24,trunk:true});
+  for(let i=0;i<5;i++){
+    const a=i*2.42;
+    const c=ball(x+sin(a),y+3.4+i*.42,z+cos(a),1.75,1.42,1.72,
+      [0xbc3524,0xf1661e,0xff9a1a,0xffbd32,0xffd356][i],scene);
+    autumnCrowns.push(c);
+  }
+}
+const limbs=platforms.filter(o=>o.branch);
+const overheads=platforms.filter(o=>o.bottom!==undefined);
+
 // Batch stationary geometry by material.
 const batches = new Map();
 world.updateMatrixWorld();
@@ -1125,6 +1288,7 @@ function move(dt) {
     if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz,surface:o};
   }
   for (const o of obstacles) {
+    if (o.branch) continue;
     if (ground && o.tileStep && o.y <= p.y+.17) continue;
     if (o.y <= p.y + 0.001 || (o.bottom && p.y+2<=o.bottom)) continue;
     if (Math.abs(p.x-o.x)>o.r+.32 || Math.abs(p.z-o.z)>o.r+.32) continue;
@@ -1163,7 +1327,7 @@ function move(dt) {
         const x=p.x-nx*.65, z=p.z-nz*.65;
         if (clearance(x,z,surface)>.05 && floor(x,z,.28,surface.y+2)<=surface.y+.17 &&
             !walls.some(w=>w.y>surface.y && dist(x,z,w)<w.r+.28) &&
-            !(surface.y<span.bottom && surface.y+2>span.bottom && clearance(x,z,span)>-.28)) {
+            !overheads.some(o=>surface.y<o.bottom && surface.y+2>o.bottom && clearance(x,z,o)>-.28)) {
           pullUp={nx,nz,time:.32};
           v.y=Math.sqrt(60*(rise+.09));
           long=false;
@@ -1186,8 +1350,9 @@ function move(dt) {
     }
   }
   if(contact) v.y=Math.max(v.y,-2.65);
-  if (p.y+2<=span.bottom && clearance(p.x,p.z,span)>-.28)
-    v.y=Math.min(v.y,(span.bottom-2-p.y)/dt);
+  for(const o of overheads)
+    if(p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28)
+      v.y=Math.min(v.y,(o.bottom-2-p.y)/dt);
   const y = floor(p.x, p.z, 0.17, p.y+2);
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
@@ -1267,7 +1432,8 @@ function frame(now) {
       y = aim.y + r * dir.y;
     if (
       floor(x, z, 0.2, y+.2) > y - 0.2 ||
-      walls.some((w) => dist(x, z, w) < w.r + 0.24 && w.y > y)
+      limbs.some(o=>y<o.y+.12 && y>o.y-1.7 && clearance(x,z,o)>-.15) ||
+      walls.some((w) => dist(x, z, w) < w.r + 0.24 && w.y > y && (w.bottom===undefined || y>w.bottom))
     ) {
       radius = r - 0.18;
       break;
