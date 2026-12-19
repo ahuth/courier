@@ -2531,7 +2531,9 @@ function move(dt) {
   const y = onLeaves ? leaves : base;
   // Stay grounded across descending slopes instead of hopping down each frame.
   if (ground && p.y>y && p.y-y<(onLeaves ? .25 : .16)) p.y=y;
-  p.y += v.y * dt;
+  // A hillside can rise faster than the jump. Follow its surface without
+  // cancelling upward momentum or resetting the airborne jump count.
+  p.y = Math.max(terrain(p.x,p.z),p.y + v.y * dt);
   ground = p.y <= y && v.y <= 0;
   if (ground) {
     climbing=false;
