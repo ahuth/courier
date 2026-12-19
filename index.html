@@ -2638,7 +2638,8 @@ for(const side of [-1,1]){
 scrap.visible=false;
 const atlas=byId("atlas"),oldSheet=byId("oldSheet");
 const mapButton=byId("mapButton");
-let reading=false,openTime=0,unfolded=false,viewBefore;
+let reading=false,openTime=0,unfolded=false,viewBefore,stowing=null;
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 if([...known].some(id=>!inked.has(id)))mapButton.classList.add("fresh");
 function openMap(){
   if(reading||panel.open)return;
@@ -2670,15 +2671,24 @@ function openMap(){
   unfolded=false;
 }
 function readMap(now){
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const t=reduced?1:T.MathUtils.smoothstep(now-openTime,0,690);
-  if(!unfolded){
+  if(stowing && (reducedMotion.matches || now>=stowing.end)){
+    finishMap();
+    renderer.render(scene,camera);
+    return;
+  }
+  if(stowing && now<stowing.start)return;
+  if(stowing)atlas.hidden=true;
+  const t=stowing ? T.MathUtils.smoothstep(stowing.end-now,0,650)
+    : reducedMotion.matches ? 1 : T.MathUtils.smoothstep(now-openTime,0,690);
+  if(!unfolded || stowing){
     const lift=T.MathUtils.smoothstep(t,.24,1);
     const reach=sin(t*pi);
     const turn=fox.rotation.y+1.22-yaw;
     const angle=yaw+Math.atan2(sin(turn),cos(turn))*t;
-    arms[1].rotation.x=1.89*reach-1.2*lift;
+    const reaching=T.MathUtils.smoothstep(t,0,.25);
+    arms[1].rotation.x=T.MathUtils.lerp(viewBefore.arm.x,1.89*reach-1.2*lift,reaching);
     arms[1].position.set(.36+.17*sin(pi*lift),.84+.23*lift,.34-.78*lift);
+    arms[1].position.lerp(viewBefore.position,1-reaching);
     scrap.visible=t>.22;
     scrap.position.set(.31+.29*sin(pi*lift),.92+.24*lift,.47-1.12*lift);
     scrap.rotation.set(-.38*lift,pi*lift,.19-.24*lift);
@@ -2690,10 +2700,11 @@ function readMap(now){
     const focus=p.clone().add(new T.Vector3(0,1,0));
     const range=T.MathUtils.lerp(7.6*cos(pitch),2.25,t);
     camera.position.set(focus.x+range*sin(angle),T.MathUtils.lerp(viewBefore.camera.y,focus.y+.89,t),focus.z+range*cos(angle));
+    camera.position.lerp(viewBefore.camera,1-T.MathUtils.smoothstep(t,0,.3));
     camera.lookAt(focus);
     camera.quaternion.slerp(viewBefore.rotation,1-t);
     renderer.render(scene,camera);
-    if(t>=1){
+    if(!stowing && t>=1){
       unfolded=true;
       atlas.hidden=false;
       byId("foldMap").focus({preventScroll:true});
@@ -2703,7 +2714,26 @@ function readMap(now){
   }
 }
 function closeMap(){
-  if(!reading)return;
+  if(!reading || stowing)return;
+  if(reducedMotion.matches){finishMap();return}
+  const now=performance.now();
+  // Reverse a partial reach from its current pose, without flashing the chart.
+  const progress=unfolded?1:T.MathUtils.clamp((now-openTime)/690,0,1);
+  const foldTime=unfolded?300:0;
+  stowing={start:now+foldTime,end:now+foldTime+650*progress};
+  if(unfolded){
+    const timing={duration:foldTime,easing:"ease-in",fill:"forwards"};
+    byId("folio").animate([
+      {transform:getComputedStyle(byId("folio")).transform},
+      {transform:"perspective(900px) rotateX(35deg) scale(.18,.29)"}
+    ],timing);
+    atlas.animate([{opacity:1},{opacity:0}],timing);
+  }
+}
+function finishMap(){
+  stowing=null;
+  for(const el of [atlas,byId("folio")])
+    for(const animation of el.getAnimations()) animation.cancel();
   reading=false;
   atlas.hidden=true;
   document.body.classList.remove("reading");
