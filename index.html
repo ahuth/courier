@@ -388,11 +388,80 @@ function floor(x,z,margin=0,head=Infinity) {
   }
   return y;
 }
+// Eight independently sprung boughs keep the original faceted pine silhouette.
+// Each tier shares one mesh. Only its outer vertices move, leaving the
+// attachment points on the trunk fixed.
+const pineTiers = [];
+function pineTier(x,y,z,s,i) {
+  const radius = (1.55-i*.23)*s, height = 2.7*s;
+  const base = y+(.85+i*.94)*s;
+  const geometry = new T.BufferGeometry();
+  const points=[], faces=[], branches=[];
+  for(let j=0;j<8;j++) {
+    const a=(j+.5)*pi/4, n=points.length/3;
+    const length=radius*(.97+.035*sin(j*7+i*5+x));
+    points.push(0,height,0, 0,.31*s,0);
+    for(const angle of [a-pi/8,a+pi/8])
+      points.push(length*sin(angle),0,length*cos(angle));
+    faces.push(n,n+2,n+3, n+1,n+3,n+2, n,n+1,n+2, n,n+3,n+1);
+    branches.push({a,length,lift:0,speed:0});
+  }
+  const pos=new T.Float32BufferAttribute(points,3);
+  pos.setUsage(T.DynamicDrawUsage);
+  geometry.setAttribute("position",pos);
+  geometry.setIndex(faces);
+  geometry.computeVertexNormals();
+  const tier=mesh(geometry,[0x126657,0x20825c,0x42a65c][i],x,base,z);
+  tier.userData.solid=tier.material;
+  const faded=tier.material.clone();
+  faded.transparent=true;
+  faded.opacity=.22;
+  faded.depthWrite=false;
+  tier.userData.faded=faded;
+  pineTiers.push({x,z,base,s,radius,branches,pos,active:false});
+}
+function brushPines(dt) {
+  const head=p.y+fox.scale.y*2.06;
+  for(const tier of pineTiers) {
+    const {x,z,base,s,radius,branches,pos}=tier;
+    const dx=p.x-x,dz=p.z-z;
+    const near=head>base-.22 && p.y<base+2.7*s &&
+      dx*dx+dz*dz<(radius+.68)**2;
+    if(!near && !tier.active) continue;
+    tier.active=false;
+    for(let j=0;j<branches.length;j++) {
+      const b=branches[j];
+      let push=0;
+      if(near) {
+        const along=dx*sin(b.a)+dz*cos(b.a);
+        const across=Math.abs(dx*cos(b.a)-dz*sin(b.a));
+        // Approximate the sloping upper surface and the fox's padded width.
+        const reach=Math.min(b.length,b.length*(1-(p.y-base)/(2.7*s)));
+        const gap=Math.max(0,along-reach,across-.38*along,-along);
+        push=T.MathUtils.smoothstep(.68-gap,0,.62)*
+          T.MathUtils.smoothstep(head-base,-.22,.76);
+      }
+      if(!push && !b.lift && !b.speed) continue;
+      const stiffness=push>b.lift?680:125;
+      b.speed+=((push-b.lift)*stiffness-b.speed*(push>b.lift?39:10))*dt;
+      b.lift+=b.speed*dt;
+      if(!push && Math.abs(b.lift)<.002 && Math.abs(b.speed)<.025)
+        b.lift=b.speed=0;
+      else tier.active=true;
+      const length=b.length*(1-.48*b.lift);
+      for(let k=0;k<2;k++) {
+        const a=b.a+(k?1:-1)*pi/8;
+        pos.setXYZ(j*4+2+k,length*sin(a),b.lift*1.07*s,length*cos(a));
+      }
+      pos.needsUpdate=true;
+    }
+  }
+}
 const crowns = [];
 function tree(x, z, s, orange = false) {
   const y = floor(x, z);
   if (y < 0) return;
-  walls.push({ x, z, y: y + 3 * s, r: 0.24 * s });
+  walls.push({ x, z, y: y + 3 * s, r: 0.32 * s });
   cyl(x, y + 1.5 * s, z, 0.16 * s, 0.32 * s, 3 * s, 0x683e37, 7);
   const start = world.children.length;
   if (orange) {
@@ -406,22 +475,13 @@ function tree(x, z, s, orange = false) {
         1.4 * s,
         [0xeb6339, 0xff9035, 0xffb633][i >> 1],
       );
-  } else
-    for (let i = 0; i < 3; i++)
-      cyl(
-        x,
-        y + (2.2 + i * 0.94) * s,
-        z,
-        0,
-        (1.55 - i * 0.23) * s,
-        2.7 * s,
-        [0x126657, 0x20825c, 0x42a65c][i],
-        8,
-      );
+  } else {
+    for(let i=0;i<3;i++) pineTier(x,y,z,s,i);
+  }
   const foliage = new T.Group();
   foliage.add(...world.children.slice(start));
   scene.add(foliage);
-  crowns.push({foliage,x,z,low:y+s*(orange?1.45:.8),high:y+s*5.9,r:s*(orange?2.45:1.5)});
+  crowns.push({foliage,orange,x,z,low:y+s*(orange?1.45:.8),high:y+s*5.9,r:s*(orange?2.45:1.5)});
 
 }
 for (const [x, z, s, o] of [
@@ -971,6 +1031,7 @@ function move(dt) {
         ++count === gems.length ? "All found!" : count;
     }
 }
+const sight = new T.Raycaster();
 let last = performance.now(),
   lag = 0;
 function frame(now) {
@@ -979,6 +1040,7 @@ function frame(now) {
   last = now;
   while (lag >= 1 / 120) {
     move(1 / 120);
+    brushPines(1 / 120);
     lag -= 1 / 120;
   }
   spray.forEach((drop,i)=>drop.position.y=12-((now*.009+i*1.73)%7.8));
@@ -1011,13 +1073,20 @@ function frame(now) {
   // In confined spaces the camera can pass inside the character.
   fox.visible = radius > 1.28;
   camera.position.copy(aim).addScaledVector(dir, radius);
-  // Only hide foliage that crosses the line from the fox to the camera.
+  // Fade just the obstructing pine tiers, so nearby branches still react visibly.
+  sight.set(camera.position,dir.clone().negate());
+  sight.far=radius;
   for (const c of crowns) {
     const along = T.MathUtils.clamp(((c.x-aim.x)*dir.x+(c.z-aim.z)*dir.z) /
       (dir.x*dir.x+dir.z*dir.z), 0, radius);
     const height = aim.y+dir.y*along;
-    c.foliage.visible = height<c.low-.4 || height>c.high ||
+    const clear=height<c.low-.4 || height>c.high ||
       dist(aim.x+dir.x*along,aim.z+dir.z*along,c)>c.r+.3;
+    if(c.orange) c.foliage.visible=clear;
+    else for(const tier of c.foliage.children) {
+      const blocked=!clear && sight.intersectObject(tier,false).length>0;
+      tier.material=blocked?tier.userData.faded:tier.userData.solid;
+    }
   }
   camera.lookAt(aim);
   sky.position.copy(camera.position);
