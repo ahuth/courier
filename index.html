@@ -416,6 +416,43 @@ function brushPines(dt) {
     }
   }
 }
+// The leaf clusters share a convex dodecahedron. Intersect a vertical
+// line with its upper faces in local space, keeping the tiny visual sway
+// independent of the footing.
+const canopySurfaces = [];
+const leafPlanes = [];
+{
+  const shape = new T.DodecahedronGeometry(1);
+  const {position,normal}=shape.attributes;
+  for(let i=0;i<position.count;i+=3) {
+    const n=new T.Vector3().fromBufferAttribute(normal,i);
+    if(leafPlanes.some(f=>f.n.dot(n)>.9999)) continue;
+    leafPlanes.push({n,limit:n.dot(new T.Vector3().fromBufferAttribute(position,i))});
+  }
+  shape.dispose();
+}
+function supportCrown(mesh) {
+  const {x,y,z}=mesh.position;
+  canopySurfaces.push({x,y,z,size:mesh.scale.clone()});
+}
+function canopyHeight(x,z,feet) {
+  let best=-Infinity;
+  for(const c of canopySurfaces) {
+    if(feet<c.y-c.size.y || Math.abs(x-c.x)>c.size.x || Math.abs(z-c.z)>c.size.z) continue;
+    const u=(x-c.x)/c.size.x,w=(z-c.z)/c.size.z;
+    let top=1, bottom=-1;
+    for(const {n,limit} of leafPlanes) {
+      const gap=limit-n.x*u-n.z*w;
+      if(n.y>.001) top=Math.min(top,gap/n.y);
+      else if(n.y<-.001) bottom=Math.max(bottom,gap/n.y);
+      else if(gap<0){top=-2;break}
+      if(top<bottom)break;
+    }
+    const height=c.y+top*c.size.y;
+    if(top>=bottom && height<=feet+.25) best=Math.max(best,height);
+  }
+  return best;
+}
 const crowns = [];
 function tree(x, z, s, orange = false) {
   const y = floor(x, z);
@@ -434,6 +471,7 @@ function tree(x, z, s, orange = false) {
         1.4 * s,
         [0xeb6339, 0xff9035, 0xffb633][i >> 1],
       );
+    world.children.slice(start).forEach(supportCrown);
     return; // Keep broadleaf crowns in the opaque scenery batch.
   }
   for(let i=0;i<3;i++) pineTier(x,y,z,s,i);
@@ -922,7 +960,7 @@ for(let i=0;i<14;i++){
 }
 // Low saplings frame the clearings without blocking the higher route.
 for(const [x,z] of [[-23,22],[-28,28],[-26,36],[-33,39],[-44,36],[-46,24],
-  [-49,19],[-54,35],[-52,26],[-32,21],[-43,21],[-44,16],[-32,16]]){
+  [-49,19],[-54,35],[-55,26],[-32,21],[-43,21],[-44,16],[-32,16]]){
   const y=floor(x,z,0,0);
   if(y<0)continue;
   cyl(x,y+1.85,z,.12,.27,3.7,bark,7);
@@ -934,7 +972,7 @@ for(const [x,z] of [[-23,22],[-28,28],[-26,36],[-33,39],[-44,36],[-46,24],
     autumnCrowns.push(c);
   }
 }
-const limbs=platforms.filter(o=>o.branch);
+autumnCrowns.forEach(supportCrown);
 const overheads=platforms.filter(o=>o.bottom!==undefined);
 
 // One breeze passes through the crowns, then carries leaves across the creek.
@@ -1420,7 +1458,13 @@ function move(dt) {
   for(const o of overheads)
     if(p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28)
       v.y=Math.min(v.y,(o.bottom-2-p.y)/dt);
-  const y = floor(p.x, p.z, 0.17, p.y+2);
+  const base = floor(p.x, p.z, 0.17, p.y+2);
+  const leaves = canopyHeight(p.x,p.z,p.y);
+  // Land from above and follow the facets while walking. Jumping from
+  // underneath a crown must not teleport the fox onto its top.
+  const onLeaves = leaves>base && leaves<=p.y+(ground ? .25 : .08);
+  const y = onLeaves ? leaves : base;
+  if (onLeaves && ground && p.y-y<.25) p.y=y;
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
   if (ground) {
@@ -1468,7 +1512,7 @@ function move(dt) {
   legs[0].position.y+=.26*tuck;
   tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
-  shadow.position.set(p.x, floor(p.x, p.z, 0, p.y+2) + 0.05, p.z);
+  shadow.position.set(p.x, (onLeaves ? leaves : floor(p.x,p.z,0,p.y+2)) + .05, p.z);
   target.lerp(p, 1 - Math.exp(-dt * 14));
 }
 const sight = new T.Raycaster();
@@ -1494,22 +1538,8 @@ function frame(now) {
     sin(pitch),
     cos(yaw) * cos(pitch),
   );
-  let radius = 7.6;
-  for (let r = 0.6; r < radius; r += 0.15) {
-    const x = aim.x + r * dir.x,
-      z = aim.z + r * dir.z,
-      y = aim.y + r * dir.y;
-    if (
-      floor(x, z, 0.2, y+.2) > y - 0.2 ||
-      limbs.some(o=>y<o.y+.12 && y>o.y-1.7 && clearance(x,z,o)>-.15) ||
-      walls.some((w) => dist(x, z, w) < w.r + 0.24 && w.y > y && (w.bottom===undefined || y>w.bottom))
-    ) {
-      radius = r - 0.18;
-      break;
-    }
-  }
-  // In confined spaces the camera can pass inside the character.
-  fox.visible = radius > 1.28;
+  // Keep a predictable orbit even in narrow alleys and dense foliage.
+  const radius = 7.6;
   camera.position.copy(aim).addScaledVector(dir, radius);
   // Fade just the obstructing pine tiers, so nearby branches still react visibly.
   sight.set(camera.position,dir.clone().negate());
