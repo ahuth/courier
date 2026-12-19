@@ -2812,12 +2812,11 @@ function drawTerrain(found){
     lake:[115,166,140],mount:[150,145,143],heath:[201,177,84],coast:[158,183,108],shrine:[118,156,98]};
   for(let i=0;i<geography.length;i++){
     const cell=geography[i],j=i*4;
-    if(!cell)continue;
+    if(!cell||!found.has(cell.region))continue;
     const {h,region,water}=cell;
     const adjacent=[geography[i-1],geography[i+1],geography[i-chartWidth],geography[i+chartWidth]];
     const edge=adjacent.some(a=>!a);
     if(edge){data.data.set([83,69,45,243],j);continue}
-    if(!found.has(region))continue;
     const color=water?[85,163,175]:h>54?[242,240,218]:h<0?[235,190,115]:colors[region];
     const line=adjacent.some(a=>a.water!==water||Math.floor(a.h/4)!==Math.floor(h/4));
     const shade=sin(i*i*.23)*9+cos(i/67)*4+Math.min(12,h)*1.5;
@@ -2831,7 +2830,7 @@ function drawTerrain(found){
   for(let j=0;j<chartHeight;j+=2)for(let i=0;i<chartWidth;i+=2){
     const idx=j*chartWidth+i;
     if(geography[idx])continue;
-    if([idx+5,idx-5,idx+3000,idx-3000].some(k=>geography[k])){
+    if([idx+5,idx-5,idx+3000,idx-3000].some(k=>found.has(geography[k]?.region))){
       pen.fillStyle=blue;pen.fillRect(i*2,j*2,2,1.5);
     }
   }
@@ -2842,7 +2841,7 @@ function drawChart(found){
   pen.drawImage(paper,0,0);
   drawTerrain(found);
   // Small engraved washes of sea and wind.
-  for(const [x,y] of [[108,313],[85,636],[226,878],[836,818],[1090,265],[997,184],[1093,674],[128,238],[1051,688],[341,825]]){
+  if(overlooks.some(([id])=>found.has(id)))for(const [x,y] of [[108,313],[85,636],[226,878],[836,818],[1090,265],[997,184],[1093,674],[128,238],[1051,688],[341,825]]){
     local(x,y,1,()=>{pen.globalAlpha=.55;symbol("lake")});
   }
   for(const [x,z,kind,s] of [
@@ -2931,7 +2930,13 @@ function drawChart(found){
     mapStroke("M-30 0L-9 4 0 17 10 4 30 0 0 31Z","#f4ddb0");
     mapStroke("M-6 18H6L0 24Z",mapInk);mapStroke("M-15-4L-11-1M15-4L11-1",null,mapInk,3);
   });
-  words("From my satchel",53,895,"italic 19px Georgia",russet,"left");
+  // This pin stays at the original trailhead even after a checkpoint changes.
+  local(X(homePoint.x),Y(homePoint.z),1,()=>{
+    mapStroke("M0 0V-28",null,mapInk,2.5);
+    mapStroke("M1-28L25-21 1-14Z",russet,mapInk,1.5);
+    mapStroke("M-4 0Q0-5 4 0Q0 5-4 0Z",mapInk);
+    words("Start",12,4,"italic bold 20px Georgia",russet,"left",4);
+  });
   for(const x of [300,600,900]){
     const fold=pen.createLinearGradient(x-14,0,x+16,0);
     fold.addColorStop(0,"#63451b00");fold.addColorStop(.47,"#63451b1a");fold.addColorStop(.5,"#fffde469");fold.addColorStop(1,"#fffde400");
@@ -2989,7 +2994,7 @@ function openMap(){
   document.body.classList.add("reading");
   viewBefore={arm:arms[1].rotation.clone(),position:arms[1].position.clone(),
     camera:camera.position.clone(),rotation:camera.quaternion.clone()};
-  sheet.setAttribute("aria-label","Amberwind Isle. "+[
+  sheet.setAttribute("aria-label","Amberwind Isle. Flag marks the starting point. "+[
     ...overlooks.filter(([id])=>known.has(id)).map(o=>o[1]+" surveyed"),
     ...places.filter(([id])=>known.has("site:"+id)).map(o=>o[1]),
     ...passages.filter(([id])=>known.has("trail:"+id)).map(o=>o[1])
