@@ -461,7 +461,7 @@ const crowns = [];
 function tree(x, z, s, orange = false) {
   const y = floor(x, z);
   if (y < 0) return;
-  walls.push({ x, z, y: y + 3 * s, r: 0.32 * s });
+  walls.push({ x, z, y: y + 3 * s, r: 0.32 * s, trunk:true });
   cyl(x, y + 1.5 * s, z, 0.16 * s, 0.32 * s, 3 * s, 0x683e37, 7);
   const start = world.children.length;
   if (orange) {
@@ -745,6 +745,49 @@ shadow.material = new T.MeshBasicMaterial({
 });
 shadow.rotation.x = -pi / 2;
 shadow.castShadow = false;
+// Offset the pose without changing the player's collision or camera anchor.
+const pose = new T.Group();
+pose.add(...fox.children.slice());
+fox.add(pose);
+const paw = ball(.57,1.39,0,.115,.135,.12,ink,pose);
+paw.visible = false;
+let lastKick = null;
+let contact = null, kickTime = 0, brace = 0, dustTime = 0, nextPuff = 0;
+const dust = Array.from({length:16}, () => {
+  const puff = ball(0,0,0,1,1,1,0xffdfae,scene);
+  puff.visible = puff.castShadow = puff.receiveShadow = false;
+  return {puff, velocity:new T.Vector3(), life:0};
+});
+function wallEffects(dt) {
+  brace = T.MathUtils.damp(brace,contact ? 1 : 0,32,dt);
+  pose.position.x = -.36*brace;
+  paw.visible = brace>.45;
+  arms[1].position.y = .76+.405*brace;
+  arms[1].position.z *= 1-brace;
+  arms[1].rotation.z = -.46*brace;
+  legs[1].position.y += .21*brace;
+  legs[1].position.x += .15*brace;
+  if(contact && v.y<0) {
+    dustTime -= dt;
+    if(dustTime<=0) {
+      dustTime=.046;
+      const {nx,nz}=contact;
+      const d=dust[nextPuff++ % dust.length];
+      const side=rand()-.5;
+      d.life=.38;
+      d.puff.visible=true;
+      d.puff.position.set(p.x-.18*nx+.25*side*nz,p.y+(nextPuff%2?1.32:.42),p.z-.18*nz-.25*side*nx);
+      d.velocity.set(.62*nx+side*nz,.28+rand(),.62*nz-side*nx);
+    }
+  } else dustTime=0;
+  for(const d of dust) {
+    if(d.life<=0) continue;
+    d.life-=dt;
+    d.puff.visible=d.life>0;
+    d.puff.position.addScaledVector(d.velocity,dt);
+    d.puff.scale.setScalar(.12*Math.sin(pi*Math.max(0,d.life)/.38));
+  }
+}
 const obstacles = [...platforms, ...walls];
 const keys = new Set(),
   p = fox.position,
@@ -768,6 +811,10 @@ function reset(home) {
     pitch = 0.135;
     fox.rotation.y = facing = 0;
   }
+  lastKick=null;
+  contact=null;
+  kickTime=brace=0;
+  for(const d of dust) { d.life=0; d.puff.visible=false; }
   p.copy(safe);
   target.copy(p);
   v.setScalar(0);
@@ -940,14 +987,29 @@ function move(dt) {
     facing = fox.rotation.y = yaw;
   } else {
     // Finish even a short tap's turn, then hold that heading while orbiting.
-    if (a || b) facing = Math.atan2(-dx, -dz);
+    if ((a || b) && !kickTime) facing = Math.atan2(-dx, -dz);
     const delta = facing - fox.rotation.y;
     const turn = Math.atan2(sin(delta), cos(delta));
     const limit = Math.PI * dt / 0.14;
     fox.rotation.y += T.MathUtils.clamp(turn, -limit, limit);
   }
   grace = ground ? 0.098 : grace - dt;
-  if (buffer > 0 && (grace > 0 || jumps < 2)) {
+  kickTime = Math.max(0,kickTime-dt);
+  // Require a substantially different wall direction before another kick.
+  // Adjacent facets of a single cliff shouldn't act like opposing walls.
+  const canKick = contact && (!lastKick ||
+    contact.nx*lastKick.nx + contact.nz*lastKick.nz < 0.5);
+  if (buffer > 0 && canKick) {
+    lastKick=contact;
+    v.set(contact.nx*10.8,11.6,contact.nz*10.8);
+    facing=Math.atan2(-contact.nx,-contact.nz);
+    fox.rotation.y=facing;
+    kickTime=.16;
+    buffer=grace=0;
+    jumps=Math.max(1,jumps);
+    long=false;
+    contact=null;
+  } else if (buffer > 0 && (grace > 0 || jumps < 2)) {
     const first = grace > 0;
     jumps = first ? 1 : 2;
     buffer = grace = 0;
@@ -963,12 +1025,18 @@ function move(dt) {
   const speed = ground && crouch ? 3.2 : 9.5 * (long ? longJumpRange : 1);
   const ax = dx * speed - v.x,
     az = dz * speed - v.z;
-  const rate = ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
+  const rate = kickTime ? 5 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
   p.x += v.x * dt;
   p.z += v.z * dt;
+  // Keep contact at rest, but let outward input release immediately.
+  let hit=null;
+  function touch(o,nx,nz) {
+    if(o.trunk || o.y-p.y<.55 || dx*nx+dz*nz>.18) return;
+    if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz};
+  }
   for (const o of obstacles) {
     if (o.y <= p.y + 0.001 || (o.bottom && p.y+2<=o.bottom)) continue;
     if (Math.abs(p.x-o.x)>o.r+.32 || Math.abs(p.z-o.z)>o.r+.32) continue;
@@ -978,6 +1046,7 @@ function move(dt) {
         const d=edge.limit-(p.x-o.x)*edge.nx-(p.z-o.z)*edge.nz;
         if(d<gap){gap=d;face=edge;}
       }
+      if(gap>=-.281) touch(o,face.nx,face.nz);
       if(gap>-.28) {
         p.x+=face.nx*(gap+.28);
         p.z+=face.nz*(gap+.28);
@@ -986,18 +1055,24 @@ function move(dt) {
     }
     const d = dist(p.x, p.z, o),
       r = o.r + 0.28;
+    if(d && d<=r+.001) touch(o,(p.x-o.x)/d,(p.z-o.z)/d);
     if (d < r && d) {
       p.x += (p.x - o.x) * (r / d - 1);
       p.z += (p.z - o.z) * (r / d - 1);
     }
   }
   v.y -= 30 * dt;
+  contact = !ground && !kickTime ? hit : null;
+  if(contact) v.y=Math.max(v.y,-2.65);
   if (p.y+2<=span.bottom && clearance(p.x,p.z,span)>-.28)
     v.y=Math.min(v.y,(span.bottom-2-p.y)/dt);
   const y = floor(p.x, p.z, 0.17, p.y+2);
   p.y += v.y * dt;
   ground = p.y <= y && v.y <= 0;
   if (ground) {
+    lastKick=null;
+    contact=null;
+    kickTime=0;
     p.y = y;
     v.y = 0;
     jumps = 0;
@@ -1005,6 +1080,14 @@ function move(dt) {
     if (floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
   if (p.y < -3.6) reset(false);
+  if(contact) {
+    const {nx,nz}=contact;
+    const inward=Math.min(0,v.x*nx+v.z*nz);
+    v.x-=inward*nx;
+    v.z-=inward*nz;
+    fox.rotation.y=Math.atan2(nz,-nx);
+    long=false;
+  }
   const run = hypot(v.x, v.z);
   step += dt * run * 2.25;
   fox.scale.y += ((ground && crouch ? 0.58 : 1) - fox.scale.y) * dt * 20;
@@ -1018,6 +1101,7 @@ function move(dt) {
     leg.position.y = 0.245 + Math.abs(swing) * 0.102;
     arms[i].position.z = -swing * 0.18;
   });
+  wallEffects(dt);
   tail.rotation.y = 0.45 + sin(step * 0.5) * 0.24;
   scarf.rotation.x = 0.28 + sin(step) * 0.12;
   shadow.position.set(p.x, floor(p.x, p.z, 0, p.y+2) + 0.05, p.z);
