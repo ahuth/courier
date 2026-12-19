@@ -2449,44 +2449,71 @@ function symbol(kind){
 }
 const chartWidth=600,chartHeight=475;
 let geography;
-function sampleIsland(){
+// Yield between short batches so even an immediate map request can animate.
+const yieldMapTask=()=>new Promise(resolve=>setTimeout(resolve,0));
+async function sampleIsland(){
   const cells=[];
-  for(let j=0;j<chartHeight;j++)for(let i=0;i<chartWidth;i++){
-    const x=(i*2-552)/6.1,z=(j*2-552)/6.1;
-    if(x< -62||x>78||z< -84||z>54)continue;
-    const h=floor(x,z);
-    const water=inLake(x,z)&&h<lakeY;
-    if(h< -4&&!water)continue;
-    let nearest=Infinity,region;
-    for(const [id,,,,,u,v] of overlooks){
-      const d=(x-u)**2+(z-v)**2;
-      if(d<nearest){nearest=d;region=id}
+  const heights=new Float64Array(chartWidth*chartHeight).fill(-20);
+  let deadline=performance.now()+3;
+  // Rasterize only each footprint's bounding box instead of calling floor()
+  // against every island object at every pixel.
+  for(const o of platforms){
+    const left=Math.max(0,Math.ceil(X(o.x-o.r)/2));
+    const right=Math.min(chartWidth-1,Math.floor(X(o.x+o.r)/2));
+    const north=Math.max(0,Math.ceil(Y(o.z-o.r)/2));
+    const south=Math.min(chartHeight-1,Math.floor(Y(o.z+o.r)/2));
+    for(let j=north;j<=south;j++)for(let i=left;i<=right;i++){
+      const x=(i*2-552)/6.1,z=(j*2-552)/6.1,k=j*chartWidth+i;
+      const h=heightAt(o,x,z);
+      if(h>heights[k] && clearance(x,z,o)>0)heights[k]=h;
     }
-    if(inLake(x,z))region="lake";
-    if(x>42&&z> -26)region="coast";
-    if(z>20&&x> -23&&x<23)region="quay";
-    cells[j*chartWidth+i]={h,water,region};
+    if(performance.now()>deadline){await yieldMapTask();deadline=performance.now()+3}
+  }
+  for(let j=0;j<chartHeight;j++){
+    if(performance.now()>deadline){await yieldMapTask();deadline=performance.now()+3}
+    for(let i=0;i<chartWidth;i++){
+      const x=(i*2-552)/6.1,z=(j*2-552)/6.1;
+      if(x< -62||x>78||z< -84||z>54)continue;
+      const h=heights[j*chartWidth+i];
+      const water=inLake(x,z)&&h<lakeY;
+      if(h< -4&&!water)continue;
+      let nearest=Infinity,region;
+      for(const [id,,,,,u,v] of overlooks){
+        const d=(x-u)**2+(z-v)**2;
+        if(d<nearest){nearest=d;region=id}
+      }
+      if(inLake(x,z))region="lake";
+      if(x>42&&z> -26)region="coast";
+      if(z>20&&x> -23&&x<23)region="quay";
+      cells[j*chartWidth+i]={h,water,region};
+    }
   }
   return cells;
 }
-function makePaper(){
+async function makePaper(){
   const paper=document.createElement("canvas");
   paper.width=1200;paper.height=950;
   const c=paper.getContext("2d"), pixels=c.createImageData(1200,950);
   let seed=135;
-  for(let y=0;y<950;y++)for(let x=0;x<1200;x++){
-    seed=seed*16807%2147483647;
-    const i=(y*1200+x)*4,d=Math.min(x,1199-x,y,949-y);
-    const stain=3*sin(x/69+y/33)+2*cos(y/19-x/37)+2*sin(x/13)*cos(y/9);
-    const shade=(seed/2147483647-.5)*16+stain-40*Math.exp(-d/18);
-    pixels.data.set([245+shade,226+shade,181+shade,255],i);
+  let deadline=performance.now()+3;
+  for(let y=0;y<950;y++){
+    if(performance.now()>deadline){await yieldMapTask();deadline=performance.now()+3}
+    for(let x=0;x<1200;x++){
+      seed=seed*16807%2147483647;
+      const i=(y*1200+x)*4,d=Math.min(x,1199-x,y,949-y);
+      const stain=3*sin(x/69+y/33)+2*cos(y/19-x/37)+2*sin(x/13)*cos(y/9);
+      const shade=(seed/2147483647-.5)*16+stain-40*Math.exp(-d/18);
+      pixels.data[i]=245+shade;
+      pixels.data[i+1]=226+shade;
+      pixels.data[i+2]=181+shade;
+      pixels.data[i+3]=255;
+    }
   }
   c.putImageData(pixels,0,0);
   return paper;
 }
 let paper;
 function drawTerrain(found){
-  geography??=sampleIsland();
   const raster=document.createElement("canvas");
   raster.width=chartWidth;raster.height=chartHeight;
   const c=raster.getContext("2d"), data=c.createImageData(chartWidth,chartHeight);
@@ -2520,7 +2547,6 @@ function drawTerrain(found){
   pen.restore();
 }
 function drawChart(found){
-  paper??=makePaper();
   pen.lineCap=pen.lineJoin="round";
   pen.drawImage(paper,0,0);
   drawTerrain(found);
@@ -2641,6 +2667,25 @@ const mapButton=byId("mapButton");
 let reading=false,openTime=0,unfolded=false,viewBefore,stowing=null;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 if([...known].some(id=>!inked.has(id)))mapButton.classList.add("fresh");
+let chartReady=false, drawnCount=-1;
+async function prepareChart(){
+  geography=await sampleIsland();
+  paper=await makePaper();
+  chartReady=true;
+  refreshChart();
+}
+function refreshChart(){
+  const changed=known.size!==inked.size;
+  oldSheet.hidden=!changed;
+  if(drawnCount===known.size)return;
+  if(changed){
+    drawChart(inked);
+    oldSheet.getContext("2d").drawImage(sheet,0,0);
+  }
+  drawChart(known);
+  for(const page of folds)page.material.map.needsUpdate=true;
+  drawnCount=known.size;
+}
 function openMap(){
   if(reading||panel.open)return;
   reading=true;
@@ -2649,14 +2694,6 @@ function openMap(){
   document.body.classList.add("reading");
   viewBefore={arm:arms[1].rotation.clone(),position:arms[1].position.clone(),
     camera:camera.position.clone(),rotation:camera.quaternion.clone()};
-  const changed=[...known].some(id=>!inked.has(id));
-  if(changed){
-    drawChart(inked);
-    oldSheet.getContext("2d").drawImage(sheet,0,0);
-  }
-  oldSheet.hidden=!changed;
-  drawChart(known);
-  for(const page of folds)page.material.map.needsUpdate=true;
   sheet.setAttribute("aria-label","Amberwind Isle. "+[
     ...overlooks.filter(([id])=>known.has(id)).map(o=>o[1]+" surveyed"),
     ...places.filter(([id])=>known.has("site:"+id)).map(o=>o[1]),
@@ -2681,6 +2718,7 @@ function readMap(now){
   const t=stowing ? T.MathUtils.smoothstep(stowing.end-now,0,650)
     : reducedMotion.matches ? 1 : T.MathUtils.smoothstep(now-openTime,0,690);
   if(!unfolded || stowing){
+    if(chartReady && !stowing)refreshChart();
     const lift=T.MathUtils.smoothstep(t,.24,1);
     const reach=sin(t*pi);
     const turn=fox.rotation.y+1.22-yaw;
@@ -2689,7 +2727,7 @@ function readMap(now){
     arms[1].rotation.x=T.MathUtils.lerp(viewBefore.arm.x,1.89*reach-1.2*lift,reaching);
     arms[1].position.set(.36+.17*sin(pi*lift),.84+.23*lift,.34-.78*lift);
     arms[1].position.lerp(viewBefore.position,1-reaching);
-    scrap.visible=t>.22;
+    scrap.visible=chartReady && t>.22;
     scrap.position.set(.31+.29*sin(pi*lift),.92+.24*lift,.47-1.12*lift);
     scrap.rotation.set(-.38*lift,pi*lift,.19-.24*lift);
     for(let i=0;i<2;i++){
@@ -2704,7 +2742,7 @@ function readMap(now){
     camera.lookAt(focus);
     camera.quaternion.slerp(viewBefore.rotation,1-t);
     renderer.render(scene,camera);
-    if(!stowing && t>=1){
+    if(!stowing && chartReady && t>=1){
       unfolded=true;
       atlas.hidden=false;
       byId("foldMap").focus({preventScroll:true});
@@ -2823,6 +2861,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+setTimeout(prepareChart,0);
     </script>
     <!-- Embedded Three.js 0.180.0 and BufferGeometryUtils -->
     <script type="text/plain" id="three-license">
