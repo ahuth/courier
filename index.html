@@ -926,6 +926,8 @@ document.addEventListener("mousemove", (e) => {
   pitch = T.MathUtils.clamp(pitch + e.movementY * radiansPerPixel, -0.16, 1.18);
 });
 const down = (k) => Number(keys.has(bindings[k]));
+// Scale horizontal launch and steering together to preserve the long jump arc timing.
+const longJumpRange = 1.5;
 function move(dt) {
   yaw += (down("Look left") - down("Look right")) * dt * 2.3;
   const crouch = down("Crouch");
@@ -952,16 +954,16 @@ function move(dt) {
     ground = false;
     if (first && crouch) {
       long = true;
-      v.x = 15.5 * (a || b ? dx : -sin(facing));
-      v.z = 15.5 * (a || b ? dz : -cos(facing));
+      v.x = 15.5 * longJumpRange * (a || b ? dx : -sin(facing));
+      v.z = 15.5 * longJumpRange * (a || b ? dz : -cos(facing));
       v.y = 9.6;
     } else v.y = first ? 11 : 10.2;
   }
   buffer -= dt;
-  const speed = ground && crouch ? 3.2 : 9.5;
+  const speed = ground && crouch ? 3.2 : 9.5 * (long ? longJumpRange : 1);
   const ax = dx * speed - v.x,
     az = dz * speed - v.z;
-  const rate = ground ? (a || b ? 63 : 94) : long ? 8 : a || b ? 33 : 13;
+  const rate = ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
