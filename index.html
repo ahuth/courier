@@ -475,13 +475,13 @@ function tree(x, z, s, orange = false) {
         1.4 * s,
         [0xeb6339, 0xff9035, 0xffb633][i >> 1],
       );
-  } else {
-    for(let i=0;i<3;i++) pineTier(x,y,z,s,i);
+    return; // Keep broadleaf crowns in the opaque scenery batch.
   }
+  for(let i=0;i<3;i++) pineTier(x,y,z,s,i);
   const foliage = new T.Group();
   foliage.add(...world.children.slice(start));
   scene.add(foliage);
-  crowns.push({foliage,orange,x,z,low:y+s*(orange?1.45:.8),high:y+s*5.9,r:s*(orange?2.45:1.5)});
+  crowns.push({foliage,x,z,low:y+s*.8,high:y+s*5.9,r:s*1.5});
 
 }
 for (const [x, z, s, o] of [
@@ -1082,8 +1082,7 @@ function frame(now) {
     const height = aim.y+dir.y*along;
     const clear=height<c.low-.4 || height>c.high ||
       dist(aim.x+dir.x*along,aim.z+dir.z*along,c)>c.r+.3;
-    if(c.orange) c.foliage.visible=clear;
-    else for(const tier of c.foliage.children) {
+    for(const tier of c.foliage.children) {
       const blocked=!clear && sight.intersectObject(tier,false).length>0;
       tier.material=blocked?tier.userData.faded:tier.userData.solid;
     }
