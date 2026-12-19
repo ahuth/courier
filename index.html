@@ -458,8 +458,8 @@ for (const [x, z, s, o] of [
   [20, -31, 1],
   [37, 2, 1, 1],
   [-33, 9, 1],
-  [-8, 22, 1],
-  [9, 21, 1, 1],
+  [-10, 18, 1],
+  [11, 17, 1, 1],
 ])
   tree(x, z, s, o);
 for (const p of platforms) {
@@ -470,7 +470,7 @@ for (const p of platforms) {
       x = p.x + r * sin(a),
       z = p.z + r * cos(a),
       y = p.y;
-    if (clearance(x,z,p)<.24 || floor(x, z) !== y || (z > 3 && Math.abs(x - sin(z * 0.42) * 1.2) < 1.8))
+    if (z>20 || clearance(x,z,p)<.24 || floor(x, z) !== y || (z > 3 && Math.abs(x - sin(z * 0.42) * 1.2) < 1.8))
       continue;
     const s = 0.1 + rand() * 0.23;
     if (rand() < 0.1)
@@ -500,7 +500,7 @@ for (const p of platforms) {
       }
   }
 }
-for (let z = 5; z < 24; z += 0.45) {
+for (let z = 5; z < 20; z += 0.45) {
   const x = sin(z * 0.42) * 1.2;
   cyl(x, 0.009, z, 1.45 + rand() * 0.32, 1.5, 0.015, 0xe7bd72, 12);
   for (let j = 0; j < 3; j++)
@@ -547,7 +547,7 @@ for(const [x,z] of [[-12,0],[-10,3],[12,2],[10,-3],[-22,19],[-28,12],
  [-28,-26],[-36,-34],[-30,-50],[-17,-54],[-12,-48],[-8,-55],
  [6,-54],[18,-56],[24,-51],[31,-45],[33,-30],[39,-20],[37,-8],
  [30,6],[25,14],[45,20],[20,0],[19,-14],[-19,-29],[-24,-34],
- [-1,-36],[17,-36],[25,-35],[0,24],[-18,10],[30,-16]]) {
+ [-1,-36],[17,-36],[25,-35],[-19,14],[-18,10],[30,-16]]) {
   tree(x,z,1.2+rand()*.8,rand()<.28);
   tree(x+2,z+1,.8+rand()*.5);
 }
@@ -640,6 +640,139 @@ for (const [x, z] of [
   box(x + 0.6, y + 2.78, z, 1.2, 0.62, 0.06, red);
   box(x + 0.25, y + 2.78, z, 0.16, 0.63, 0.07, cream);
 }
+// South Quay. The central lane runs straight out to the fishing pier.
+// The rooftops step up from the orchard to the harbor bell.
+function footprint(x,z,y,w,d,tileStep=false) {
+  platforms.push({x,z,y,tileStep,r:hypot(w,d)/2,edges:[
+    {nx:1,nz:0,limit:w/2},{nx:-1,nz:0,limit:w/2},
+    {nx:0,nz:1,limit:d/2},{nx:0,nz:-1,limit:d/2}
+  ]});
+}
+function quay(x,z,w,d) {
+  footprint(x,z,0,w,d);
+  box(x,-2.57,z,w,5,d,0x79685b);
+  box(x,-.09,z,w,.2,d,0xdfb57e);
+  for(let i=0;i<w;i+=1.5)
+    box(x-w/2+i+.73,-.24,z+d/2,1.44,.45,.22,0xa78c73);
+}
+quay(0,30,33,20);
+quay(-18,26,9,15);
+quay(18,27,9,16);
+quay(-9,40,12,5);
+quay(12,39,8,5);
+const slate=0x305562, tile=0xb5432a, pine=0x21756b, timber=0x633e35;
+function cottage(x,z,w,d,h,paint,roof) {
+  footprint(x,z,h,w,d);
+  box(x,h/2-.16,z,w,h-.32,d,paint);
+  box(x,.25,z,w+.06,.5,d+.06,0x9b8067);
+  for(const side of [-1,1]){
+    for(const end of [-1,1])
+      box(x+side*w/2,h/2,z+end*d/2,.14,h,.14,timber);
+    const front=z+side*d/2;
+    box(x,1.13,front,1.24,2.26,.13,timber);
+    box(x,1.04,front+side*.08,1,2.08,.09,roof);
+    ball(x+.33,1,front+side*.15,.07,.07,.07,0xffcb50);
+    for(let i=-2;i<=2;i++)
+      box(x+i*.34,2.39,front+side*.36,.34,.11,.82,i%2?cream:roof).rotation.x=side*.24;
+    for(let row=1.57;row<h-.8;row+=2.38){
+      for(const end of [-1,1]){
+        const u=x+end*w*.295;
+        box(u,row,front,1.12,1.2,.14,timber);
+        box(u,row,front+side*.08,.91,.99,.06,0x3c6271);
+        box(u,row,front+side*.12,.07,1,.06,cream);
+        box(u,row+.1,front+side*.12,.95,.07,.06,cream);
+        box(u,row-.62,front,1.32,.13,.39,roof);
+        const v=z+end*d*.265;
+        box(x+side*w/2,row,v,.12,1.18,1.01,timber);
+        box(x+side*(w/2+.07),row,v,.05,.95,.8,0x426675);
+        box(x+side*(w/2+.1),row,v,.08,.98,.08,cream);
+      }
+    }
+  }
+  for(let level=2.88;level<h-.45;level+=2.38)
+    box(x,level,z,w+.14,.15,d+.14,timber);
+  box(x,h-.31,z,w+.28,.21,d+.28,timber);
+  box(x,h-.12,z,w+.32,.24,d+.32,roof);
+  // Broad, shallow tiled steps keep every part of the roof walkable.
+  for(let i=1;i<=3;i++){
+    const width=w-i*1.12, depth=d-i*.84;
+    box(x,h+i*.16-.08,z,width,.16,depth,roof);
+    footprint(x,z,h+i*.16,width,depth,true);
+  }
+  const cx=x+w*.31,cz=z-d*.28;
+  box(cx,h+.74,cz,.66,1.32,.66,paint);
+  box(cx,h+1.42,cz,.8,.18,.8,timber);
+  footprint(cx,cz,h+1.51,.72,.72);
+}
+for(const args of [
+  [-5.7,24,5.4,5,2.85,0xffce79,tile],
+  [-13.8,24,5.8,5.6,5.3,0xf2a183,slate],
+  [-18.6,30,5,4.6,3.1,cream,pine],
+  [-8,33,7,6.4,7.1,0xffdc98,tile],
+  [-1.7,35,4.2,5.2,4.8,cream,slate],
+  [6.1,24,5.8,5,3.05,0xffb596,pine],
+  [14.5,24,6,5.6,5.65,cream,tile],
+  [18.7,31,5,5,3.2,0xffcb76,slate],
+  [10.6,33.4,6,6.2,7.45,0xf0ac80,tile],
+  [3.9,38,4.5,4,3.1,cream,pine]
+]) cottage(...args);
+// A tiny bell pavilion crowns the highest eastern roof.
+for(const i of [-1,1])for(const j of [-1,1])
+  box(10.6+i,9.3,33.4+j,.18,2.8,.18,timber);
+cyl(10.6,9.44,33.4,.32,.6,.92,0xe79828,10);
+ball(10.6,8.89,33.4,.16,.2,.16,brown);
+cyl(10.6,11.38,33.4,0,2.25,1.68,slate,4).rotation.y=pi/4;
+walls.push({x:10.6,z:33.4,r:1.12,y:12.2});
+// Stepping crates, narrow service alleys and a low route to the water.
+function crate(x,z,y,size) {
+  box(x,y+size/2,z,size,size,size,0xbd7541);
+  footprint(x,z,y+size,size,size);
+  for(const side of [-1,1])
+    box(x,y+size*(.5+.37*side),z,size+.04,.11,size+.04,timber);
+}
+for(const args of [[-4,20.6,0,1.35],[-5.4,20.6,0,1.3],[8,20.6,0,1.4],
+ [-13,30,0,1.6],[-13,30,1.6,1.4],[-14.6,30,0,1.5],[7,38,0,1.2],
+ [14,38,0,1.5],[15.4,38,0,1.2],[-8,38,0,1.55],[-9.6,38,0,1.5]])crate(...args);
+footprint(1,46,0,3.6,12);
+for(let i=0;i<24;i++)box(1,-.12,40.25+i*.5,3.6,.24,.47,0xaf7045);
+for(const i of [-1,1])for(let j=0;j<5;j++)
+  cyl(1+i*1.73,-2,40.35+j*2.8,.19,.25,5.1,timber,8);
+// Fishing skiffs moored below the quay, at the island's sea level.
+function skiff(x,z,angle,color) {
+  const boat=new T.Group();
+  boat.position.set(x,-4,z);
+  boat.rotation.y=angle;
+  scene.add(boat);
+  cyl(0,.32,0,1.18,.78,.98,color,8,boat).scale.z=2.7;
+  cyl(0,.83,0,1.2,1.2,.12,cream,8,boat).scale.z=2.7;
+  cyl(0,.91,0,1,1,.1,timber,8,boat).scale.z=2.66;
+  cyl(0,3.6,0,.055,.09,5.5,timber,7,boat);
+  for(let i=0;i<2;i++){
+    const sail=new T.BufferGeometry();
+    const side=i===0?1:-1;
+    sail.setAttribute("position",new T.Float32BufferAttribute([
+      0,1.56,.12*side, 0,1.56,2.45*side, 0,i===0?6:5,.12*side
+    ],3));
+    sail.computeVertexNormals();
+    const cloth=mesh(sail,i===0?0xffedbe:color,0,0,0,boat);
+    cloth.material=cloth.material.clone();
+    cloth.material.side=T.DoubleSide;
+  }
+  box(0,6.14,.49,.06,.39,.98,red,boat);
+}
+skiff(-3.5,48,.17,0xb84132);
+skiff(6.3,47,-.31,0x267b79);
+skiff(-16,44,1.17,0xd27f32);
+// Bright pennants trace the opening to the market square.
+for(const z of [25,32]){
+  const x0=z===25?-3:-4.5, x1=z===25?3.2:7.6;
+  for(let i=0;i<20;i++){
+    const t=(i+.5)/20, x=x0+t*(x1-x0), y=(z===25?3.1:7)-sin(t*pi)*.78;
+    box(x,y,z,(x1-x0)/19,.035,.035,timber).rotation.z=-cos(t*pi)*2.45/(x1-x0);
+    if(i%2) cyl(x,y-.22,z,.26,0,.48,[red,cream,pine,0xffb632][(i-1)/2%4],4);
+  }
+}
+
 // Batch stationary geometry by material.
 const batches = new Map();
 world.updateMatrixWorld();
@@ -988,6 +1121,7 @@ function move(dt) {
     if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz};
   }
   for (const o of obstacles) {
+    if (ground && o.tileStep && o.y <= p.y+.17) continue;
     if (o.y <= p.y + 0.001 || (o.bottom && p.y+2<=o.bottom)) continue;
     if (Math.abs(p.x-o.x)>o.r+.32 || Math.abs(p.z-o.z)>o.r+.32) continue;
     if (o.edges) {
