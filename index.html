@@ -82,7 +82,7 @@
         margin-right: 4px;
         box-shadow: 0 2px #abbcb3;
       }
-      @media (max-width: 790px) {
+      @media (max-width: 1060px) {
         footer {
           white-space: normal;
           width: 85%;
@@ -100,6 +100,20 @@
           right: 12px;
         }
       }
+      button { cursor:pointer; font:inherit; color:inherit; background:#305456; border:1px solid #ffffff42; border-radius:10px; padding:7px 13px }
+      button:hover, button:focus-visible, button.listening { background:#ffd16b; color:#193b3b }
+      #settings { position:fixed; top:94px; right:30px; background:#17373aec; color:#fff9dd; border-radius:24px }
+      dialog { width:min(390px,80vw); max-height:82vh; padding:24px; border:1px solid #ffffff55; border-radius:22px; color:#fff9dd; background:#18393b; box-shadow:0 18px 70px #10262366 }
+      dialog::backdrop { background:#11282877; backdrop-filter:blur(5px) }
+      dialog h2 { font: bold 28px Georgia; margin:0 0 20px }
+      dialog label, #bindings div, .actions { display:flex; align-items:center; justify-content:space-between; gap:10px }
+      #bindings div { padding:4px 0; border-top:1px solid #ffffff19 }
+      #bindings button { min-width:100px }
+      #sensitivity { width:100%; margin:12px 0 18px; accent-color:#ffd16b }
+      #done, output { color:#ffd16b }
+      #done:hover, #done:focus-visible { color:#18393b }
+      #notice { font-size:13px; line-height:1.5; color:#d0e5dc }
+      footer { max-width:92vw; flex-wrap:wrap; justify-content:center; width:max-content; row-gap:10px }
     </style>
   </head>
   <body>
@@ -131,13 +145,22 @@
         /></svg
       ><b id="score">0</b><span id="total"></span>
     </aside>
+    <button id="settings"><kbd>P</kbd> Settings</button>
+    <dialog id="panel" aria-labelledby="title">
+      <h2 id="title">Controls</h2>
+      <label for="sensitivity">Mouse sensitivity <output id="value"></output></label>
+      <input type="range" id="sensitivity" min="25" max="250" step="5">
+      <div id="bindings"></div>
+      <p id="notice" role="status"></p>
+      <div class="actions"><button id="defaults">Reset to defaults</button><button id="done">Done</button></div>
+    </dialog>
     <footer>
-      <div><kbd>WASD</kbd> Move</div>
-      <div><kbd>Space</kbd> Jump ×2</div>
-      <div><kbd>Shift</kbd> Crouch</div>
-      <div><kbd>Shift + Space</kbd> Long jump</div>
+      <div><kbd id="moveKeys"></kbd> Move</div>
+      <div><kbd id="jumpKey"></kbd> Jump ×2</div>
+      <div><kbd id="duckKey"></kbd> Crouch</div>
+      <div><kbd id="longKeys"></kbd> Long jump</div>
       <div id="look"><kbd>Click</kbd> Mouse look</div>
-      <div><kbd>R</kbd> Reset</div>
+      <div><kbd id="resetKey"></kbd> Reset</div>
     </footer>
     <!-- Edit the game here. Inline modules run after the library below loads. -->
     <script type="module">
@@ -564,15 +587,105 @@ function reset(home) {
   long = false;
 }
 reset(true);
-onkeydown = (e) => {
-  keys.add(e.code);
-  if (e.code === "Space") {
-    e.preventDefault();
-    if (!e.repeat) buffer = 0.13;
-  }
-  if (e.code === "KeyR") reset(true);
+const byId = id => document.getElementById(id);
+const panel = byId("panel"), slider = byId("sensitivity");
+const defaults = {
+  Forward:"KeyW", Left:"KeyA", Backward:"KeyS", Right:"KeyD",
+  Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
+  "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
-onkeyup = (e) => keys.delete(e.code);
+const storageKey = "courier.controls.v1";
+let bindings = {...defaults}, sensitivity = 100, listening = null;
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey));
+  if (saved && Object.keys(defaults).every(k => typeof saved.bindings[k] === "string")
+      && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
+    bindings = saved.bindings;
+    sensitivity = saved.sensitivity;
+  }
+} catch { /* Storage may be disabled for local files. */ }
+function save() {
+  try { localStorage.setItem(storageKey, JSON.stringify({bindings,sensitivity})); }
+  catch { byId("notice").textContent = "Storage unavailable. Changes apply for this session."; }
+}
+const label = code => code.replace(/^(Key|Digit)/,"").replace(/^Arrow/,"");
+const buttons = {};
+for (const action of Object.keys(defaults)) {
+  const row = document.createElement("div");
+  const button = buttons[action] = document.createElement("button");
+  button.setAttribute("aria-label", "Change " + action);
+  button.onclick = () => { listening = action; refresh(); };
+  row.append(action, button);
+  byId("bindings").append(row);
+}
+function refresh() {
+  slider.value = sensitivity;
+  byId("value").textContent = sensitivity + "%";
+  for (const [action,button] of Object.entries(buttons)) {
+    button.classList.toggle("listening", listening === action);
+    button.textContent = listening === action ? "Press a key" : label(bindings[action]);
+  }
+  byId("notice").textContent = listening
+    ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
+    : "Right-click also jumps. P opens settings. Esc closes this panel.";
+  byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
+  byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
+  byId("duckKey").textContent = label(bindings.Crouch);
+  byId("longKeys").textContent = label(bindings.Crouch)+" + "+label(bindings.Jump);
+  byId("resetKey").textContent = label(bindings.Respawn);
+}
+refresh();
+slider.oninput = () => {
+  sensitivity = Number(slider.value);
+  byId("value").textContent = sensitivity + "%";
+  save();
+};
+byId("defaults").onclick = () => {
+  bindings = {...defaults}; sensitivity = 100; listening = null;
+  refresh(); save();
+};
+function settings() {
+  clearInput();
+  if (locked()) document.exitPointerLock();
+  listening = null;
+  refresh();
+  panel.showModal();
+}
+byId("settings").onclick = settings;
+byId("done").onclick = () => panel.close();
+panel.onclose = () => { listening = null; clearInput(); byId("settings").blur(); };
+const keyCode = e => e.code.replace(/^Shift(Left|Right)$/, "Shift");
+function jump() { buffer = 0.13; }
+onkeydown = (e) => {
+  const code = keyCode(e);
+  if (panel.open && listening) {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (code !== "Escape") {
+      if (!code || /^(KeyP$|Tab$|Meta|Alt|Control|F[0-9]|Unidentified)/.test(code)) {
+        byId("notice").textContent = "That key is reserved. Try another key.";
+        return;
+      }
+      const other = Object.keys(bindings).find(k => bindings[k] === code);
+      if (other) bindings[other] = bindings[listening];
+      bindings[listening] = code;
+    }
+    listening = null; refresh(); save();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (code === "KeyP") {
+    if (!e.repeat) panel.open ? panel.close() : settings();
+    return;
+  }
+  if (panel.open || !Object.values(bindings).includes(code)) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  keys.add(code);
+  if (code === bindings.Jump) jump();
+  if (code === bindings.Respawn) reset(true);
+};
+onkeyup = e => keys.delete(keyCode(e));
 const canvas = renderer.domElement;
 const lookHint = document.getElementById("look");
 const locked = () => document.pointerLockElement === canvas;
@@ -581,6 +694,13 @@ function clearInput() {
   buffer = 0;
 }
 onblur = clearInput;
+canvas.oncontextmenu = e => e.preventDefault();
+canvas.onmousedown = e => {
+  if (e.button === 2 && !panel.open) {
+    e.preventDefault();
+    jump();
+  }
+};
 function dragFallback() {
   lookHint.innerHTML = "<kbd>Drag</kbd> Look";
 }
@@ -600,16 +720,17 @@ document.addEventListener("pointerlockchange", () => {
     : "<kbd>Click</kbd> Mouse look";
 });
 document.addEventListener("mousemove", (e) => {
-  if (!locked() && !(e.buttons & 1)) return;
-  yaw -= e.movementX * 0.0028;
-  pitch = T.MathUtils.clamp(pitch + e.movementY * 0.0028, -0.16, 1.18);
+  if (panel.open || (!locked() && !(e.buttons & 1))) return;
+  const radiansPerPixel = 0.0038 * sensitivity / 100;
+  yaw -= e.movementX * radiansPerPixel;
+  pitch = T.MathUtils.clamp(pitch + e.movementY * radiansPerPixel, -0.16, 1.18);
 });
-const down = (k) => Number(keys.has(k));
+const down = (k) => Number(keys.has(bindings[k]));
 function move(dt) {
-  yaw += (down("ArrowLeft") - down("ArrowRight")) * dt * 2.3;
-  const crouch = down("ShiftLeft") || down("ShiftRight");
-  const a = down("KeyD") - down("KeyA"),
-    b = down("KeyS") - down("KeyW"),
+  yaw += (down("Look left") - down("Look right")) * dt * 2.3;
+  const crouch = down("Crouch");
+  const a = down("Right") - down("Left"),
+    b = down("Backward") - down("Forward"),
     len = hypot(a, b) || 1;
   const dx = (a * cos(yaw) + b * sin(yaw)) / len,
     dz = (b * cos(yaw) - a * sin(yaw)) / len;
@@ -690,6 +811,7 @@ function move(dt) {
 let last = performance.now(),
   lag = 0;
 function frame(now) {
+  if (panel.open) { last = now; requestAnimationFrame(frame); return; }
   lag += Math.min((now - last) / 1000, 0.08);
   last = now;
   while (lag >= 1 / 120) {
