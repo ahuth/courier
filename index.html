@@ -3092,6 +3092,32 @@ byId("foldMap").onclick=closeMap;
 atlas.onclick=e=>{if(e.target===atlas)closeMap()};
 
 const sight = new T.Raycaster();
+let hillPitch=-Math.PI/2;
+function clearHills(aim,radius,elapsed){
+  // Tilt the orbit up over the hillside, keeping the player's zoom and
+  // preferred pitch intact. Ignore trees, roofs and other overhead scenery.
+  let required=-Math.PI/2;
+  const sx=sin(yaw),sz=cos(yaw);
+  const riseAt=d=>terrain(aim.x+sx*d,aim.z+sz*d)+.45-aim.y;
+  for(let i=1;i<=24;i++){
+    const d=radius*i/24;
+    const rise=riseAt(d);
+    if(rise>0 && hypot(d,rise)>radius){
+      // The hill crosses the orbit between this sample and the previous one.
+      let low=d-radius/24,high=d;
+      for(let j=0;j<9;j++){
+        const mid=(low+high)/2;
+        if(hypot(mid,Math.max(0,riseAt(mid)))>radius)high=mid;
+        else low=mid;
+      }
+      required=Math.max(required,Math.acos(low/radius));
+      break;
+    }
+    required=Math.max(required,Math.atan2(rise,d));
+  }
+  hillPitch=Math.max(required,T.MathUtils.damp(hillPitch,required,10,elapsed));
+  return Math.max(pitch,hillPitch);
+}
 let last = performance.now(),
   lag = 0;
 function frame(now) {
@@ -3121,13 +3147,13 @@ function frame(now) {
   rotor.rotation.z = now * 0.00031;
   const aim = target.clone();
   aim.y += 1.55;
+  const radius=7.6;
+  const angle=swimming ? pitch : clearHills(aim,radius,elapsed);
   const dir = new T.Vector3(
-    sin(yaw) * cos(pitch),
-    sin(pitch),
-    cos(yaw) * cos(pitch),
+    sin(yaw) * cos(angle),
+    sin(angle),
+    cos(yaw) * cos(angle),
   );
-  // Keep a predictable orbit even in narrow alleys and dense foliage.
-  const radius = 7.6;
   camera.position.copy(aim).addScaledVector(dir, radius);
   if(swimming){
     const depth=waterline()-p.y;
