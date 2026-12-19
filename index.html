@@ -92,8 +92,11 @@
       body:has(dialog[open]) #energy { display:none }
       #mapButton {position:fixed;right:18px;top:65px;background:#17373aec;border-radius:24px}
       #mapButton.fresh::after {content:"";position:absolute;right:0;top:0;width:10px;height:10px;border-radius:50%;background:#ffbf49;border:2px solid #28483c}
-      #discovery {position:fixed;left:50%;top:7%;transform:translateX(-50%);background:#18393be8;
+      #sketchPrompt, #discovery {position:fixed;left:50%;top:7%;transform:translateX(-50%);background:#18393be8;
         padding:10px 22px;color:#fff2cc;border-radius:40px;pointer-events:none;animation:inkIn .3s}
+      #sketchPrompt {top:70%;white-space:nowrap}
+      #sketchPrompt kbd {margin-right:8px;background:#ffda77;color:#17373a}
+      .reading #sketchPrompt,body:has(dialog[open]) #sketchPrompt {display:none}
       @keyframes inkIn {from {opacity:0}}
       .reading :is(#settings,#mapButton,footer,#energy){display:none}
       #atlas:not([hidden]){position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
@@ -116,6 +119,7 @@
   <body>
     <button id="settings"><kbd>P</kbd> Settings</button>
     <button id="mapButton"><kbd id="mapKey">M</kbd> Map</button>
+    <div id="sketchPrompt" role="status" hidden><kbd></kbd><span></span></div>
     <div id="discovery" role="status" hidden></div>
     <section id="atlas" role="dialog" aria-modal="true" aria-label="Field map" hidden>
       <div id="folio"><canvas id="chart" width="1200" height="950"></canvas><canvas id="oldSheet" aria-hidden="true" width="1200" height="950"></canvas></div>
@@ -1849,7 +1853,7 @@ const overheads=platforms.filter(o=>o.bottom!==undefined);
 // Overlooks and discoveries are independent. Coordinates are world X/Z;
 // the elevation check distinguishes rooftops, tunnels and paths below them.
 const overlooks=[
-  ["meadow","Millfields", 11,0,8.8, 0,2],
+  ["meadow","Millfields", 10,5,8.8, 0,2],
   ["quay","South Quay",9.2,34.7,7.77, 1,32],
   ["wood","Amberwood",-35,31.5,10.7, -36,29],
   ["shrine","Cedar Court",-36,-2,11.8, -38,-8],
@@ -1904,7 +1908,15 @@ for(const row of [...overlooks,...places,...passages]){
   }
   row[4]+=dy;
 }
-const sights=[];
+// A four-point glint echoes the brass star printed on the chart.
+const sights=[],starShape=new T.Shape();
+starShape.moveTo(0,.8);
+for(const [u,v] of [[.15,.16],[.55,0],[.15,-.16],[0,-.8],[-.15,-.16],[-.55,0],[-.15,.16]])
+  starShape.lineTo(u,v);
+starShape.closePath();
+const starGeometry=new T.ShapeGeometry(starShape);
+const starGold=new T.MeshBasicMaterial({color:0xffaa21,side:T.DoubleSide});
+const starLight=new T.MeshBasicMaterial({color:0xfff9c2,side:T.DoubleSide});
 for(const [id,,x,z,y] of overlooks){
   const marker=new T.Group();
   marker.position.set(x,y,z);
@@ -1915,7 +1927,13 @@ for(const [id,,x,z,y] of overlooks){
   ring.material.emissive.setHex(0x8b460b);
   box(0,1.52,0,.038,.78,.038,0xffe196,marker);
   box(0,1.52,0,.79,.038,.038,0xffe196,marker);
-  sights.push(marker);
+  const glint=new T.Mesh(starGeometry,starGold);
+  const center=new T.Mesh(starGeometry,starLight);
+  center.scale.setScalar(.68);
+  center.position.z=.02;
+  glint.add(center);
+  marker.add(glint);
+  sights.push({id,marker,glint});
 }
 
 // Batch stationary geometry by material.
@@ -2198,7 +2216,7 @@ const byId = id => document.getElementById(id);
 const panel = byId("panel"), slider = byId("sensitivity");
 const defaults = {
   Forward:"KeyW", Left:"KeyA", Backward:"KeyS", Right:"KeyD",
-  Map:"KeyM", Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
+  Map:"KeyM", Sketch:"KeyE", Jump:"Space", Crouch:"Shift", Respawn:"KeyR",
   "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
 // Preserve controls saved before the rename.
@@ -2211,6 +2229,9 @@ try {
   if (saved?.bindings) delete saved.bindings.Climb;
   if(saved?.bindings && !saved.bindings.Map)
     saved.bindings.Map=["KeyM","KeyN","KeyB","KeyG","KeyH","KeyT","KeyJ","KeyK","KeyL","KeyU"]
+      .find(code=>!Object.values(saved.bindings).includes(code));
+  if(saved?.bindings && !saved.bindings.Sketch)
+    saved.bindings.Sketch=Array.from("EFQXCVZGHJKLBNMTYU",letter=>"Key"+letter)
       .find(code=>!Object.values(saved.bindings).includes(code));
   if (saved && Object.keys(defaults).every(k => typeof saved.bindings[k] === "string")
       && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
@@ -2316,6 +2337,7 @@ onkeydown = (e) => {
   e.preventDefault();
   if (e.repeat) return;
   keys.add(code);
+  if (code === bindings.Sketch) sketchNearby();
   if (code === bindings.Jump) jump();
   if (code === bindings.Respawn) reset(true);
 };
@@ -2630,15 +2652,49 @@ function discover(id,text){
   clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>notice.hidden=true,3300);
 }
-function survey(){
-  for(const [id,name,x,z,y,r,icon] of places){
-    if(known.has("site:"+id) || hypot(p.x-x,p.z-z)>r)continue;
-    if(Math.abs(p.y-y)<(icon==="lake"?2.4:1.65) && (ground||swimming))
-      discover("site:"+id,name+" sketched");
-  }
+const sketchPrompt=byId("sketchPrompt");
+function nearbySketch(){
+  if(!ground&&!swimming)return;
+  // A survey takes priority when a landmark shares its summit.
   for(const [id,name,x,z,y] of overlooks){
-    if(ground && Math.abs(p.y-y)<.74 && hypot(p.x-x,p.z-z)<2.25)
-      discover(id,name+" surveyed");
+    if(!known.has(id)&&ground&&Math.abs(p.y-y)<.74&&hypot(p.x-x,p.z-z)<2.75)
+      return {id,name,action:"Survey"};
+  }
+  let nearest,best=Infinity;
+  for(const [id,name,x,z,y,r,icon] of places){
+    const distance=hypot(p.x-x,p.z-z);
+    if(known.has("site:"+id)||distance>r||distance>=best)continue;
+    if(Math.abs(p.y-y)>=(icon==="lake"?2.4:1.65))continue;
+    best=distance;
+    nearest={id:"site:"+id,name,action:"Sketch"};
+  }
+  return nearest;
+}
+function sketchNearby(){
+  const entry=nearbySketch();
+  if(!entry)return;
+  const {id,name,action}=entry;
+  if(action==="Survey"){
+    // West Spire's flag and sight occupy the same spot.
+    if(id==="mount")known.add("site:peak");
+    discover(id,name+" surveyed");
+  }else discover(id,name+" sketched");
+}
+function survey(now){
+  const entry=nearbySketch();
+  if(entry){
+    const key=label(bindings.Sketch),text=entry.action+" "+entry.name;
+    if(sketchPrompt.firstElementChild.textContent!==key)sketchPrompt.firstElementChild.textContent=key;
+    if(sketchPrompt.lastElementChild.textContent!==text)sketchPrompt.lastElementChild.textContent=text;
+  }
+  sketchPrompt.hidden=!entry;
+  for(const {id,marker,glint} of sights){
+    marker.rotation.y=yaw;
+    glint.visible=!known.has(id);
+    if(!glint.visible)continue;
+    const size=T.MathUtils.clamp(marker.position.distanceTo(p)/30,.68,2.8);
+    glint.scale.setScalar(size);
+    glint.position.y=2.5+size+.18*sin(now*.003+marker.position.x);
   }
   for(const [id,name,a,b,y,r] of passages){
     if(known.has("trail:"+id))continue;
@@ -3004,9 +3060,7 @@ function openMap(){
   ].join(". "));
   mapButton.classList.remove("fresh");
   byId("closeKey").textContent=label(bindings.Map);
-  byId("mapTip").textContent=known.size
-    ? "Visit landmarks to sketch them. Cross passages to trace shortcuts."
-    : "Look for brass sights on high ground to sketch the land below.";
+  byId("mapTip").textContent="Press "+label(bindings.Sketch)+" at golden stars to survey, or near landmarks to sketch. Cross passages to trace shortcuts.";
   openTime=performance.now();
   unfolded=false;
 }
@@ -3201,8 +3255,7 @@ function frame(now) {
     brushPines(1 / 120);
     lag -= 1 / 120;
   }
-  survey();
-  for(const marker of sights)marker.rotation.y=yaw;
+  survey(now);
   animateWater(elapsed);
   showStamina();
   lightCaves();
