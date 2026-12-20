@@ -24,25 +24,25 @@ Keep controls simple. Free Camera is the default. Preserve the existing jump, do
 
 ## Seamless levels
 
-- The Old Aqueduct crosses the southeastern meadow on broken arches.
+- The Old Aqueduct crosses the southeastern meadow. Its widening gaps teach double jumps, long jumps and a second jump after launch.
 - The Watchtower spirals up the eastern keep.
-- Windmill Ridge links moving sails to the grain hoist.
+- Windmill Ridge links moving sails to a horizontal wall run. Sprint into the painted chute at an angle, follow the arrows and kick off at gold.
 - The Quarry climbs between cut rock faces north of the tower.
 - Whispering Falls follows wet ledges across the lake cascades.
 - The Smuggler’s Caves hide a seal in the eastern submerged tunnel.
-- Fernwood Canopy connects the high branches with swinging vines.
+- Follow the westbound signs from Start to Fernwood Canopy. Swinging vines connect the high branches.
 - The Lighthouse wraps around the coastal stacks to the lantern balcony.
 - The Summit follows the mountain routes to the West Spire flag.
 
 ## Future traversal progression
 
-- [ ] Start with basic movement and jumping. Unlock double jump, long jump and other traversal abilities through play. Consider gadgets such as a zip line or a slingshot.
+- [ ] Start with basic movement and jumping. Unlock double jump, long jump and other traversal abilities through play. Try a pair of courier boots for wall running. Consider gadgets such as a zip line or a slingshot.
 - [ ] Design routes so players can spot destinations early and return with new abilities to reach them. Unlocks should also open shortcuts through familiar places.
 
 Keep all current moves available during traversal playtests until progression becomes its own milestone. The unlock order and how players earn each ability are still open.
 
 ## Shared stamina
 
-- [x] Keep wall slides and wall kicks free. Remove wall grabs, climbing and automatic ledge pull-ups.
+- [x] Keep wall slides and wall kicks free. Painted wall runs cost sprint stamina for up to two seconds per jump. Remove wall grabs, climbing and automatic ledge pull-ups.
 - [x] A full bar supports 20 seconds of ground sprinting or just under 8 seconds of diving. Walking or resting refills it in 4 seconds. After exhaustion, sprinting resumes at a quarter bar. Long jumps remain available.
 - [ ] Consider stamina upgrades for longer sprints and dives during playtesting.

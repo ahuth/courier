@@ -581,7 +581,7 @@ function floor(x,z,margin=0,head=Infinity) {
   for(const p of platforms){
     if(p.broken)continue;
     if(p.branch && head < p.y+1.999)continue;
-    if(p.bottom && head<=p.bottom)continue;
+    if(p.bottom!==undefined && head<=p.bottom)continue;
     if(Math.abs(x-p.x)>p.r+margin || Math.abs(z-p.z)>p.r+margin)continue;
     const top=heightAt(p,x,z);
     const padding=p.gx!==undefined && margin>0 ? .001 : margin;
@@ -1116,7 +1116,7 @@ for(const [x,z,h,r] of [[-33,26,.87,1],[-35.6,25,1.13,.94],[-38.4,25.7,.95,1.1],
   footprint(x,z,h,r*1.54,r*1.54);
 }
 // The long axis of each limb defines both its geometry and its landing area.
-// Like a platformer tree branch, it can be passed from below.
+// Match the collision underside to the diameter of the log.
 function limb(x,z,u,w,y,r=.81){
   const length=hypot(u-x,w-z),cx=(x+u)/2,cz=(z+w)/2;
   const dx=(u-x)/length,dz=(w-z)/length;
@@ -1137,7 +1137,7 @@ function limb(x,z,u,w,y,r=.81){
     const f=j/5;
     ball(x+(u-x)*f,y-.05,z+(w-z)*f,r*.54,.105,r*.54,0x89973c);
   }
-  platforms.push({x:cx,z:cz,y,r:length/2+r,branch:true,edges:[
+  platforms.push({x:cx,z:cz,y,r:length/2+r,bottom:y-2*r,branch:true,edges:[
     {nx:dx,nz:dz,limit:length/2},{nx:-dx,nz:-dz,limit:length/2},
     {nx:-dz,nz:dx,limit:r*.9},{nx:dz,nz:-dx,limit:r*.9}
   ]});
@@ -1848,6 +1848,9 @@ function relief(x,z){
     const bank=stream.level+Math.min(1.4,Math.max(-.46,d*.56));
     h=mix(bank,h,ease(d,2,9));
   }
+  // The post road cuts a low pass through the ridge west of Start.
+  const road=ease(-x,11,30)*(1-ease(-x,75,87))*(1-ease(Math.abs(z-86),3,15));
+  h=mix(h,1.3+2.2*sin((x+83)*pi/70),road);
   return Math.max(-13,h);
 }
 const extent=168,spacing=2,stride=extent*2/spacing+1;
@@ -1911,6 +1914,7 @@ terrain=(x,z)=>{
 // Low passes between the ridgelines, marked with worn, winding tracks.
 const routes=[
   [[0,104],[1,96],[5,86],[-1,75],[1,68]],
+  [[2,90],[-12,87],[-30,86],[-55,86],[-75,86],[-90,86]],
   [[-17,106],[-33,99],[-50,102],[-69,97],[-88,90]],
   [[-16,64],[-39,70],[-53,66],[-70,74],[-89,85]],
   [[-106,74],[-100,55],[-110,36],[-115,18]],
@@ -2004,7 +2008,7 @@ grassland.material.onBeforeCompile=shader=>{
     "#include <begin_vertex>\n if(gl_VertexID%3==2) transformed.x+=.17*sin(wind+position.z*.44+position.x*.29);");
 };
 
-const overheads=platforms.filter(o=>o.bottom!==undefined);
+
 
 // Original district centers retain the watercolor palette and old journal reveals.
 const regions=[
@@ -2178,37 +2182,53 @@ function pier(x,y,z,w,d,color){
   footprint(x,z,y,w,d);
   box(x,(base+y)/2,z,w,y-base,d,color);
 }
-// One-way shelves allow walking beneath balconies and jumping through sails.
+// Keep the thin deck separate from its supports.
 function shelf(x,y,z,w,d,color,moving=false){
   footprint(x,z,y,w,d);
   const surface=platforms.at(-1);
   surface.branch=true;
+  surface.bottom=y-.36;
   const deck=box(x,y-.18,z,w,.36,d,color,moving?scene:world);
   return {surface,deck};
 }
 
 // The road passes under intact spans before the watercourse breaks apart.
 const masonry=0x978879, coping=0xe1cfac;
-const spans=[30,36,42,48,55,63,72,82];
+// The clear gaps grow from a running jump to a double, long, then long + double.
+const spans=[30,36,42,49,60,76,98,112];
 for(const [i,x] of spans.entries()){
-  const y=[3,5.4,7.8,10.2,12.6,14,14,15][i],z=65;
+  const y=[3,5.4,7.8,10.2,10.2,10.2,10.2,9][i],z=65;
   pier(x,y-.4,z,2.3,2.8,masonry);
-  const w=i<4?4.5:i===7?5:3.5;
-  shelf(x,y,z,w,3.5,coping);
+  const w=i<4?4.5:5;
+  shelf(x,y,z,w,3.8,coping);
   box(x,y-.66,z,2.9,.52,3.1,0xb9a58b);
-  if(i>=3 && i<7){
-    const r=(spans[i+1]-x)/2;
-    for(let j=0;j<11;j++){
-      if(i>=5 && j>=4 && j<=6)continue;
-      const a=pi*(j+.5)/11;
-      box(x+r+r*cos(a),y-1.35-r+r*sin(a),z,r*.31,.87,2.4,j%2?masonry:0xb7a288).rotation.z=a-pi/2;
-    }
-    if(i>=5)fragile.push({...shelf(x+r,y-.2,z,2.2,2.5,0xc47d53,true),age:0});
+  if(i<3 || i===spans.length-1)continue;
+  // Broken arch stumps leave the center of each span open.
+  const r=(spans[i+1]-x)/2;
+  for(const side of [-1,1])for(let j=0;j<4;j++){
+    const a=(j+.5)*.24;
+    box(x+r+side*r*cos(a),y-1.3-r+r*sin(a),z,.9,r*.26,2.4,j%2?masonry:0xb7a288).rotation.z=side*a;
   }
+  if(i===6)for(const u of [102.5,107])
+    fragile.push({...shelf(u,y-.2,z,2.4,2.5,0xc47d53,true),age:0});
 }
 pennant(29,3,64);
-finish("The Old Aqueduct",82,15,65,
-  (x,y,z)=>x>26 && x<86 && Math.abs(z-65)<5);
+finish("The Old Aqueduct",112,9,65,
+  (x,y,z)=>x>26 && x<116 && Math.abs(z-65)<5);
+
+// Trail markers point west even before the field map fills in.
+const forestSigns=[[-6,88],[-31,88],[-60,88],[-83,88]];
+for(const [x,z] of forestSigns){
+  const y=terrain(x,z);
+  cyl(x,y+1.25,z,.09,.12,2.5,brown,7);
+  box(x,y+2,z,2.4,.62,.18,timber);
+  for(const side of [-1,1]){
+    box(x,y+2,z+side*.1,1.7,.1,.04,cream);
+    for(const slope of [-1,1])
+      box(x-.73,y+2+slope*.1,z+side*.1,.54,.11,.04,cream).rotation.z=slope*.46;
+  }
+  ball(x,y+2.52,z,.29,.35,.24,0xe46b28);
+}
 
 // Two turns around a stone keep, ending on its broken parapet.
 const towerBase=floor(86,28), battlement=towerBase+32;
@@ -2236,9 +2256,25 @@ for(const [x,h,z] of [[7,4,32],[11,6,35],[16,8,34]]){
   shelf(x,y,z,3.6,2.8,timber);
   box(x,y-.6,z,3,.55,.48,brown);
 }
-pennant(17,hub.y+8,33);
-finish("Windmill Ridge",16,hub.y+8,34,
-  (x,y,z)=>x>-6 && x<19 && Math.abs(z-32)<7);
+// A painted grain chute leads across the gap. Run along the south face.
+const chuteY=hub.y+8;
+footprint(31,30,chuteY+5,30,2);
+Object.assign(platforms.at(-1),{runWall:true,bottom:chuteY-3});
+box(31,chuteY+1,30,30,8,2,0x79503b);
+for(const x of [18,30,44])pier(x,chuteY-3,30,.65,1.4,brown);
+for(let i=0;i<15;i++){
+  const x=17+2*i;
+  box(x,chuteY+1,31.04,1.94,6,.1,timber);
+  for(const side of [-1,1])
+    box(x,chuteY+1.6+side*.32,31.13,1.35,.22,.12,i<12?cream:0xffab33).rotation.z=-side*.53;
+}
+for(const [x,z,h] of [[43,39,1.5],[52,42,0],[64,35,-2]]){
+  for(const u of [-1.6,1.6])pier(x+u,chuteY+h-.4,z,.42,.5,brown);
+  shelf(x,chuteY+h,z,x===43?7:5,4,timber);
+}
+pennant(65,chuteY-2,34);
+finish("Windmill Ridge",64,chuteY-2,35,
+  (x,y,z)=>x>-6 && x<68 && Math.abs(z-36)<10 && (x<19 || y>chuteY-5));
 
 // Alternating cuts leave a narrow kick chimney with two resting shelves.
 const pit=floor(84,-39);
@@ -2322,7 +2358,7 @@ function advanceRoutes(dt){
     }
     if(aboard){p.x+=x-s.x;p.y+=y-s.y}
     s.x=deck.position.x=x;
-    s.y=y;deck.position.y=y-.18;
+    s.y=y;s.bottom=y-.36;deck.position.y=y-.18;
   }
   for(const tile of fragile){
     const {surface:s,deck}=tile;
@@ -2484,6 +2520,7 @@ function showStamina() {
   energy.firstElementChild.style.transform="scaleX("+fraction+")";
   energy.setAttribute("aria-valuenow",Math.round(fraction*100));
 }
+let wallRunTime=0;
 let lastKick = null;
 let contact = null, kickTime = 0, brace = 0, dustTime = 0, nextPuff = 0;
 const dust = Array.from({length:16}, () => {
@@ -2582,7 +2619,7 @@ function swim(dt,dx,dz,dive){
     const distance=hypot(p.x,p.z);
     if(distance>202){p.x*=202/distance;p.z*=202/distance}
     for(const o of platforms){
-      if(o.branch || Math.abs(p.x-o.x)>o.r+.4 || Math.abs(p.z-o.z)>o.r+.4 ||
+      if(o.broken || Math.abs(p.x-o.x)>o.r+.4 || Math.abs(p.z-o.z)>o.r+.4 ||
         heightAt(o,p.x,p.z)<=p.y || (o.bottom!==undefined && p.y+2<=o.bottom))continue;
       let gap=Infinity,face;
       for(const edge of o.edges){
@@ -2599,7 +2636,7 @@ function swim(dt,dx,dz,dive){
     }
     const bed=inLake(p.x,p.z)?-6.53:-12.26;
     let ceiling=surface;
-    for(const o of overheads)if(p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28 && o.bottom-2<surface)
+    for(const o of overheads)if(!o.broken && p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28 && o.bottom-2<surface)
       ceiling=Math.min(ceiling,o.bottom-2.02);
     if(!surfacing){
       if(ceiling===surface) returnPath.length=0;
@@ -2657,6 +2694,8 @@ function animateWater(dt){
   });
 }
 
+// Include the shelves built after the terrain and keep moving surfaces by reference.
+const overheads=platforms.filter(o=>o.bottom!==undefined);
 const obstacles = [...platforms, ...walls];
 const keys = new Set(),
   p = fox.position,
@@ -2686,6 +2725,7 @@ function reset(home) {
   returnPath.length=0;
   pose.position.y=0;
   shadow.visible=true;
+  wallRunTime=0;
   winded=false;
   stamina.current=stamina.max;
   if (home) {
@@ -2760,7 +2800,7 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Jump while sprinting to long jump. Jump off walls while sliding. Sprinting and diving use stamina. In water, hold the sprint key to dive and release to rise. Jump at the surface to exit.";
+    : "Jump while sprinting to long jump. Jump off walls while sliding. Hold Sprint and steer along painted arrows to wall run. Sprinting and diving use stamina. In water, hold the sprint key to dive and release to rise. Jump at the surface to exit.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
   byId("mapKey").textContent=label(bindings.Map);
@@ -2957,13 +2997,13 @@ function move(dt) {
   // Keep contact at rest, but let outward input release immediately.
   let hit=null;
   function touch(o,nx,nz) {
-    if(o.trunk || (!o.edges && o.y-p.y<.55) || dx*nx+dz*nz>.18) return;
+    if(o.branch || o.trunk || (!o.edges && o.y-p.y<.55) || dx*nx+dz*nz>.18) return;
     if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz,surface:o};
   }
   for (const o of obstacles) {
-    if (o.branch) continue;
+    if (o.broken) continue;
     if (ground && o.tileStep && o.y <= p.y+.17) continue;
-    if (o.bottom && p.y+2<=o.bottom) continue;
+    if (o.bottom!==undefined && p.y+2<=o.bottom) continue;
     // A sloping face meets its crest before the player center clears the seam.
     const stepUp=ground ? (o.gx!==undefined ? .4 : .12) : .001;
     if (heightAt(o,p.x,p.z)<=p.y+stepUp) continue;
@@ -3000,9 +3040,18 @@ function move(dt) {
     if(rise<.55 || rise<=apex || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45))
       contact=null;
   }
-  if(contact) v.y=Math.max(v.y,-2.65);
+  // Follow the painted face while steering along it. Keep the ordinary kick
+  // available, and limit airtime even if the player recontacts the wall.
+  const wallRun=contact?.surface.runWall && contact.nz>0 && sprint &&
+    Math.abs(dx)>.5 && wallRunTime<2 && stamina.current>0 && !winded;
+  if(wallRun){
+    wallRunTime+=dt;
+    stamina.current=Math.max(0,stamina.current-1.25*dt);
+    v.x=Math.sign(dx)*15;
+    v.y=Math.max(v.y,-.45);
+  }else if(contact)v.y=Math.max(v.y,-2.65);
   for(const o of overheads)
-    if(p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28)
+    if(!o.broken && p.y+2<=o.bottom && clearance(p.x,p.z,o)>-.28)
       v.y=Math.min(v.y,(o.bottom-2-p.y)/dt);
   const base = floor(p.x, p.z, 0.17, p.y+2);
   const leaves = canopyHeight(p.x,p.z,p.y);
@@ -3027,6 +3076,7 @@ function move(dt) {
     }
     const sprinting=running && hypot(p.x-startX,p.z-startZ)>dt;
     stamina.current=T.MathUtils.clamp(stamina.current+dt*(sprinting ? -1.25 : 6.25),0,stamina.max);
+    wallRunTime=0;
     lastKick=null;
     contact=null;
     kickTime=0;
@@ -3045,7 +3095,7 @@ function move(dt) {
     const inward=Math.min(0,v.x*nx+v.z*nz);
     v.x-=inward*nx;
     v.z-=inward*nz;
-    fox.rotation.y=Math.atan2(nz,-nx);
+    fox.rotation.y=wallRun ? Math.atan2(-v.x,0) : Math.atan2(nz,-nx);
     long=false;
   }
   const run = hypot(v.x, v.z);
@@ -3056,7 +3106,7 @@ function move(dt) {
   const forward = -v.x * sin(fox.rotation.y) - v.z * cos(fox.rotation.y);
   legs.forEach((leg, i) => {
     const swing =
-      (ground ? sin(step) * Math.min(run / 7, 1) : 0.8) * (i ? 1 : -1);
+      (ground || wallRun ? sin(step) * Math.min(run / 7, 1) : 0.8) * (i ? 1 : -1);
     leg.position.x = (i ? 1 : -1) * 0.19 - swing * 0.12 * sideways / Math.max(run, 1);
     leg.position.z = swing * 0.24 * forward / Math.max(run, 1);
     leg.position.y = 0.245 + Math.abs(swing) * 0.102;
@@ -3139,7 +3189,13 @@ function refreshSeals(){
 refreshSeals();
 function updateGoals(){
   const active=goals.find(g=>g.area(p.x,p.y,p.z));
-  const title=active ? active.name+(collected.has(active.name)?" ✓":"") : "";
+  const sign=forestSigns.some(([x,z])=>hypot(p.x-x,p.z-z)<6);
+  const hint=p.x>37 && p.x<46 && Math.abs(p.z-31)<1 && p.y>chuteY-2 ? "Kick off at gold" :
+    sign ? "Fernwood · Follow the arrows" :
+    p.y>chuteY-3 && p.x>12 && p.x<22 && Math.abs(p.z-33)<4 ? "Sprint and jump toward the arrows" :
+    active?.name==="The Old Aqueduct" && p.y>9 && p.x<79 ?
+      (p.x<53 ? "Double jump" : p.x<64 ? "Long jump" : "Long jump + jump again") : "";
+  const title=hint || (active ? active.name+(collected.has(active.name)?" ✓":"") : "");
   if(byId("course").textContent!==title)byId("course").textContent=title;
   for(const {name,x,y,z,seal,key} of goals){
     if(!seal.visible)continue;
@@ -3869,7 +3925,7 @@ atlas.onclick=e=>{if(e.target===atlas)closeMap()};
 
 const sight = new T.Raycaster();
 // Sweep from the fox, since the smoothed look target can lag behind a corner.
-// Leave room for the near plane. Foliage and one-way branches stay permeable.
+// Leave room for the near plane. Foliage and thin decks stay permeable.
 const cameraSolids=obstacles.filter(o=>!o.branch&&!o.trunk);
 let orbitReach=Infinity;
 function constrainCamera(from,to,dt){
