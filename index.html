@@ -68,6 +68,9 @@
       }
       button { cursor:pointer; font:inherit; color:inherit; background:#305456; border:1px solid #ffffff42; border-radius:10px; padding:7px 13px }
       button:hover, button:focus-visible, button.listening { background:#ffd16b; color:#193b3b }
+      #seals {position:fixed;top:18px;left:18px;padding:10px 16px;border-radius:24px;color:#fff9dd;background:#17373aec;font:600 15px system-ui;font-variant-numeric:tabular-nums}
+      #course:not(:empty) {display:block;margin-top:4px;font:italic 15px Georgia;color:#ffdf96}
+      #seals b {color:#ffce58;margin-right:6px}
       #settings { position:fixed; top:18px; right:18px; background:#17373aec; color:#fff9dd; border-radius:24px }
       dialog { width:min(390px,80vw); max-height:82vh; padding:24px; border:1px solid #ffffff55; border-radius:22px; color:#fff9dd; background:#18393b; box-shadow:0 18px 70px #10262366 }
       dialog::backdrop { background:#11282877; backdrop-filter:blur(5px) }
@@ -101,7 +104,7 @@
       #sketchPrompt kbd {margin-right:8px;background:#ffda77;color:#17373a}
       .reading #sketchPrompt,body:has(dialog[open]) #sketchPrompt {display:none}
       @keyframes inkIn {from {opacity:0}}
-      .reading :is(#settings,#mapButton,footer,#energy){display:none}
+      .reading :is(#seals,#settings,#mapButton,footer,#energy){display:none}
       #atlas:not([hidden]){position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
         flex-direction:column;background:#102422cc;backdrop-filter:blur(8px);animation:inkIn .28s}
       #folio{position:relative;width:min(94vw,calc((100dvh - 92px)*1.263));aspect-ratio:1200/950;
@@ -120,6 +123,7 @@
     </style>
   </head>
   <body>
+    <div id="seals" role="status"><b>✦</b> Seals &nbsp;<span id="sealCount"></span><span id="course"></span></div>
     <button id="settings"><kbd>P</kbd> Settings</button>
     <button id="mapButton"><kbd id="mapKey">M</kbd> Map</button>
     <div id="sketchPrompt" role="status" hidden><kbd></kbd><span></span></div>
@@ -146,7 +150,7 @@
     </dialog>
     <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
       <h2 id="resetTitle">Reset progress?</h2>
-      <p id="resetDescription">Erase all surveys, sketches and shortcuts on this device and return to Start. Your controls will stay the same. This can't be undone.</p>
+      <p id="resetDescription">Erase all seals, surveys, sketches and shortcuts on this device and return to Start. Your controls will stay the same. This can't be undone.</p>
       <div class="actions"><button id="cancelReset" autofocus>Cancel</button><button id="confirmReset">Reset progress</button></div>
     </dialog>
     <div id="energy" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
@@ -579,6 +583,7 @@ function heightAt(o,x,z) {
 function floor(x,z,margin=0,head=Infinity) {
   let y=terrain ? terrain(x,z) : -20;
   for(const p of platforms){
+    if(p.broken)continue;
     if(p.branch && head < p.y+1.999)continue;
     if(p.bottom && head<=p.bottom)continue;
     if(Math.abs(x-p.x)>p.r+margin || Math.abs(z-p.z)>p.r+margin)continue;
@@ -1812,8 +1817,8 @@ function relief(x,z){
   const coast=1-Math.pow((Math.abs(x)/148)**3+(Math.abs(z+4)/124)**3,1/3);
   const shore=coast*119+4*ripple+3*sin(z*.12);
   const mound=(u,v,w,d)=>Math.exp(-(((x-u)/w)**2+((z-v)/d)**2));
-  let h=3.2+2.2*ripple+2*cos(x*.053+z*.026)
-    +10*mound(-67,27,18,29)+11*mound(64,48,22,19)
+  let h=3.2+1.35*ripple+1.5*cos(x*.053+z*.026)
+    +7*mound(-67,27,22,32)+7*mound(64,48,26,23)
     +14*mound(-78,-48,25,18)+14*mound(57,-76,34,16)
     +8*mound(87,-28,16,34)+7*mound(-52,89,19,18);
   const saddle=hypot(Math.max(0,Math.abs(x-3)-31),Math.max(0,Math.abs(z+43)-16));
@@ -1964,14 +1969,15 @@ for(let i=0;i<55;i++){
   if(trailPoints.some(q=>hypot(q.x-x,q.z-z)<size+1.6))continue;
   land(x,z,y+size*.86,size,size*.84,a);
 }
-for(let i=0;i<115;i++){
+for(let i=0;i<74;i++){
   const cx=rand()*272-136,cz=rand()*226-113;
   if((Math.abs(cx)<12&&cz>0) || !openGround(cx,cz))continue;
   for(let j=0;j<4;j++){
     const x=cx+rand()*13-6,z=cz+rand()*13-6;
     if(!openGround(x,z))continue;
     const size=1+rand()*1.25;
-    if(j===0 || terrain(x,z)>32){
+    if(j===0 && terrain(x,z)<25)continue;
+    if(terrain(x,z)>32){
       const y=terrain(x,z);
       land(x,z,y+size*.82,size*1.55,size*1.16);
     }else tree(x,z,size,x< -45&&z>16 || rand()<.17);
@@ -2189,6 +2195,181 @@ function animateAtmosphere(now) {
     b.mat.opacity = fade * fade * 0.28;
     b.ribbon.position.set(p.x + b.ox + (cycle - 0.5) * 26, p.y + b.oy + sin(t + b.phase) * 0.8, p.z + b.oz + (cycle - 0.5) * 10);
     b.ribbon.rotation.y = -0.36;
+  }
+}
+
+// Open approaches and unconstrained finishes. Only contact with a seal matters.
+const goals=[], rides=[], fragile=[];
+function finish(name,x,y,z,area){
+  const seal=new T.Group();
+  scene.add(seal);
+  seal.position.set(x,y+1.2,z);
+  cyl(0,0,0,.69,.69,.18,0xffaa23,12,seal).rotation.x=pi/2;
+  for(const side of [-1,1]){
+    cyl(0,0,side*.1,.54,.54,.04,0xb55317,12,seal).rotation.x=pi/2;
+    for(const angle of [0,pi/2]){
+      const ray=mesh(new T.OctahedronGeometry(1),0xffef92,0,0,side*.13,seal);
+      ray.scale.set(.17,.49,.09);
+      ray.rotation.z=angle;
+      ray.material.emissive.setHex(0x99591a);
+    }
+  }
+  goals.push({name,x,y,z,seal,area});
+}
+function pennant(x,y,z){
+  cyl(x,y+1.5,z,.055,.09,3,timber,7);
+  for(let i=0;i<5;i++)box(x+.16+i*.28,y+2.56,z,.29,.85-i*.14,.07,i===1?cream:red);
+}
+function pier(x,y,z,w,d,color){
+  const base=Math.min(y-.5,terrain(x,z)-1);
+  footprint(x,z,y,w,d);
+  box(x,(base+y)/2,z,w,y-base,d,color);
+}
+// One-way shelves allow walking beneath balconies and jumping through sails.
+function shelf(x,y,z,w,d,color,moving=false){
+  footprint(x,z,y,w,d);
+  const surface=platforms.at(-1);
+  surface.branch=true;
+  const deck=box(x,y-.18,z,w,.36,d,color,moving?scene:world);
+  return {surface,deck};
+}
+
+// The road passes under intact spans before the watercourse breaks apart.
+const masonry=0x978879, coping=0xe1cfac;
+const spans=[30,36,42,48,55,63,72,82];
+for(const [i,x] of spans.entries()){
+  const y=[3,5.4,7.8,10.2,12.6,14,14,15][i],z=65;
+  pier(x,y-.4,z,2.3,2.8,masonry);
+  const w=i<4?4.5:i===7?5:3.5;
+  shelf(x,y,z,w,3.5,coping);
+  box(x,y-.66,z,2.9,.52,3.1,0xb9a58b);
+  if(i>=3 && i<7){
+    const r=(spans[i+1]-x)/2;
+    for(let j=0;j<11;j++){
+      if(i>=5 && j>=4 && j<=6)continue;
+      const a=pi*(j+.5)/11;
+      box(x+r+r*cos(a),y-1.35-r+r*sin(a),z,r*.31,.87,2.4,j%2?masonry:0xb7a288).rotation.z=a-pi/2;
+    }
+    if(i>=5)fragile.push({...shelf(x+r,y-.2,z,2.2,2.5,0xc47d53,true),age:0});
+  }
+}
+pennant(29,3,64);
+finish("The Old Aqueduct",82,15,65,
+  (x,y,z)=>x>26 && x<86 && Math.abs(z-65)<5);
+
+// Two turns around a stone keep, ending on its broken parapet.
+const towerBase=floor(86,28), battlement=towerBase+32;
+pier(86,battlement,28,7,7,0x847d79);
+for(let i=0;i<16;i++){
+  const a=i*pi/4,x=86+5.2*sin(a),z=28+5.2*cos(a),y=towerBase+2+i*1.87;
+  shelf(x,y,z,i%4===0?4:2.8,2.8,coping);
+  box(86+4.3*sin(a),y-.68,28+4.3*cos(a),1.1,.68,1.1,masonry);
+  if(i%4===0){
+    box(86+3.51*sin(a),y+3,28+3.51*cos(a),i%8?.1:.7,1.9,i%8?.7:.1,0x413c43);
+    box(86,y-.52,28,7.3,.4,7.3,masonry);
+  }
+}
+for(const x of [83,89])for(const z of [25,31])box(x,battlement+.6,z,1,1.2,1,masonry);
+pennant(89,battlement,25);
+finish("The Watchtower",86,battlement,28,
+  (x,y,z)=>hypot(x-86,z-28)<10);
+
+// Ascend the mill, then cross the suspended grain hoist.
+const hub=rotor.getWorldPosition(new T.Vector3());
+for(let i=0;i<4;i++)rides.push({...shelf(hub.x,hub.y,hub.z+.7,2.5,1.9,timber,true),phase:i*pi/2});
+for(const [x,h,z] of [[7,4,32],[11,6,35],[16,8,34]]){
+  const y=hub.y+h;
+  for(const u of [-1,1])pier(x+u,y-.3,z,.34,.45,brown);
+  shelf(x,y,z,3.6,2.8,timber);
+  box(x,y-.6,z,3,.55,.48,brown);
+}
+pennant(17,hub.y+8,33);
+finish("Windmill Ridge",16,hub.y+8,34,
+  (x,y,z)=>x>-6 && x<19 && Math.abs(z-32)<7);
+
+// Alternating cuts leave a narrow kick chimney with two resting shelves.
+const pit=floor(84,-39);
+for(const [x,z,h,w,d] of [[79,-34,6,6,7],[89,-37,10,6,11],[79,-42,15,6,9],
+  [89,-46,20,6,7],[79,-50,24,6,7],[85,-54,27,6,5]]){
+  pier(x,pit+h,z,w,d,0x766b66);
+  for(let j=1;j<h;j+=3)box(x,pit+j,z,w+.06,.35,d+.06,0xa08269);
+}
+for(const [x,z,h] of [[82,-36,3],[86,-40,7],[82,-44,12],[86,-47,17],[82,-50,22]])
+  shelf(x,pit+h,z,2.5,2.6,timber);
+pennant(87,pit+27,-55);
+finish("The Quarry",85,pit+27,-54,
+  (x,y,z)=>x>74 && x<94 && z< -29 && z> -59);
+
+// Cross the spray from the west shelf to the high eastern fall.
+const wetRocks=[];
+for(const [x,y,z] of [[-96,5,-119],[-92,7.5,-119],[-88,10,-117],[-85,12,-119],[-82,13,-120.5]]){
+  wetRocks.push(shelf(x,y,z,2.8,2.3,0x84b6ae).surface);
+  ball(x,y-.72,z,1.55,.66,1.25,0x537887);
+}
+finish("Whispering Falls",-83,14.5,-123,
+  (x,y,z)=>x> -108 && x< -78 && z< -116 && z> -128 && y>1);
+finish("The Smuggler’s Caves",-86,-5,-113,
+  (x,y,z)=>inLake(x,z) && y<1);
+
+// Two vine swings carry the fox above the existing hollow trunk crossing.
+for(const [x,y,z] of [[-110,15,86],[-115,17.5,83]]){
+  box(x,y+6,z,6,.46,.55,brown);
+  cyl(x-2.8,y/2+3,z,.34,.68,y+6,brown,8);
+  ball(x-2,y+6.4,z,3,1.4,2.8,0xbe572b);
+  const rope=cyl(x,y+3,z,.075,.09,6,0x526533,6,scene);
+  rides.push({...shelf(x,y,z,2.6,1.7,timber,true),rope,x,y});
+}
+// A forked maple supports the last lookout.
+cyl(-119,9.5,79,.52,1.18,20,brown,9);
+walls.push({x:-119,z:79,y:19.3,r:.68,trunk:true});
+for(const side of [-1,1]){
+  cyl(-119+side*.75,17.7,79,.23,.4,3.5,brown,7).rotation.z=-side*.46;
+  ball(-119+side*2,17.25,79,2.8,1.6,2.7,side>0?0xd77926:0xc95323);
+}
+shelf(-118,19.5,79,4,3,timber);
+pennant(-119,19.5,78);
+finish("Fernwood Canopy",-118,19.5,79,
+  (x,y,z)=>hypot(x+108,z-88)<17 && y>4);
+
+for(const [dx,dz,h] of [[2.3,1,2],[-.2,2.5,4],[-2.4,.3,6],[0,-2.5,8.2]])
+  shelf(146+dx,beaconY+h,-3+dz,2.5,2.1,cream);
+finish("The Lighthouse",146,beaconY+8.2,-5.5,
+  (x,y,z)=>hypot(x-146,z+3)<18);
+finish("The Summit",-22,36+summitY,-36,
+  (x,y,z)=>hypot(x+16,z+39)<26 && y>39);
+
+const unstable=[...rides,...fragile];
+let routeTime=0;
+function advanceRoutes(dt){
+  routeTime+=dt;
+  rotor.rotation.z=routeTime*.42;
+  for(const ride of rides){
+    const {surface:s,deck,rope}=ride;
+    const aboard=ground && Math.abs(p.y-s.y)<.01 && clearance(p.x,p.z,s)>-.17;
+    let x,y;
+    if(rope){
+      const a=.56*sin(routeTime*1.3+ride.x);
+      rope.rotation.z=a;
+      rope.position.set(ride.x+3*sin(a),ride.y+6-3*cos(a),s.z);
+      x=ride.x+6*sin(a);y=ride.y+6-6*cos(a);
+    }else{
+      const a=rotor.rotation.z+ride.phase;
+      x=hub.x-4.6*sin(a);y=hub.y+4.6*cos(a);
+    }
+    if(aboard){p.x+=x-s.x;p.y+=y-s.y}
+    s.x=deck.position.x=x;
+    s.y=y;deck.position.y=y-.18;
+  }
+  for(const tile of fragile){
+    const {surface:s,deck}=tile;
+    if(tile.age || (ground && p.y===s.y && clearance(p.x,p.z,s)>-.17)){
+      tile.age+=dt;
+      if(tile.age>4)tile.age=0;
+      s.broken=tile.age>1;
+      deck.visible=tile.age<1.6;
+      deck.position.y=s.y-.18-15*Math.max(0,tile.age-1)**2;
+      deck.rotation.z=tile.age ? .05*sin(tile.age*42) : 0;
+    }
   }
 }
 
@@ -2807,7 +2988,8 @@ function move(dt) {
   const speed = gripping ? 0 : ground && sprint ? 14.25 : 9.5 * (long ? longJumpRange : 1);
   const ax = (slide ? 0 : dx * speed) - v.x,
     az = (slide ? 0 : dz * speed) - v.z;
-  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 5 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
+  const slippery=ground && wetRocks.some(o=>o.y===p.y && clearance(p.x,p.z,o)>-.17);
+  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 5 : slippery ? 17 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
@@ -2941,7 +3123,7 @@ function move(dt) {
     v.y = 0;
     jumps = 0;
     long = false;
-    if (y >= -2.85 && floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
+    if (y >= -2.85 && !unstable.some(({surface})=>surface.y===y) && floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
   if (!ground && p.y<=waterline() && v.y<=0 && y<waterline()){
     enterWater();
@@ -3044,18 +3226,44 @@ function move(dt) {
 // player has seen so discoveries survive a reload before opening the map.
 // Keep the old layout's discoveries separate from this island.
 const journalKey="amberwind.journal.v2";
-const known=new Set(),inked=new Set();
+const collected=new Set(),known=new Set(),inked=new Set();
 try {
   const saved=JSON.parse(localStorage.getItem(journalKey));
+  for(const {name} of goals)if(Array.isArray(saved?.seals)&&saved.seals.includes(name))collected.add(name);
   if(Array.isArray(saved?.known))saved.known.forEach(k=>known.add(k));
   if(Array.isArray(saved?.inked))saved.inked.forEach(k=>inked.add(k));
 } catch {}
 function saveJournal(){
-  try{localStorage.setItem(journalKey,JSON.stringify({known:[...known],inked:[...inked]}))}
+  try{localStorage.setItem(journalKey,JSON.stringify({seals:[...collected],known:[...known],inked:[...inked]}))}
   catch{byId("mapTip").textContent="Map saved for this session only";}
 }
 const crossing=new Map();
 let noticeTimer;
+function refreshSeals(){
+  for(const goal of goals)goal.seal.visible=!collected.has(goal.name);
+  byId("sealCount").textContent=collected.size+" / "+goals.length;
+}
+refreshSeals();
+function updateGoals(){
+  const active=goals.find(g=>g.area(p.x,p.y,p.z));
+  const title=active ? active.name+(collected.has(active.name)?" ✓":"") : "";
+  if(byId("course").textContent!==title)byId("course").textContent=title;
+  for(const {name,x,y,z,seal} of goals){
+    if(!seal.visible)continue;
+    seal.position.y=y+1.2+.16*sin(routeTime*3);
+    seal.rotation.y=routeTime*1.8;
+    if(hypot(p.x-x,p.z-z)>1.25 || Math.abs(p.y-y)>1.45)continue;
+    collected.add(name);
+    refreshSeals();
+    saveJournal();
+    const notice=byId("discovery");
+    notice.textContent=name+"  ·  "+(collected.size===goals.length?"All seals found!":"Seal found");
+    notice.hidden=false;
+    clearTimeout(noticeTimer);
+    noticeTimer=setTimeout(()=>notice.hidden=true,3300);
+  }
+}
+
 function discover(id,text){
   if(known.has(id))return;
   known.add(id);
@@ -3650,6 +3858,8 @@ byId("cancelReset").onclick=()=>resetDialog.close();
 byId("confirmReset").onclick=()=>{
   let persisted=true;
   try{localStorage.removeItem(journalKey)}catch{persisted=false}
+  collected.clear();
+  refreshSeals();
   known.clear();
   inked.clear();
   crossing.clear();
@@ -3887,6 +4097,7 @@ function frame(now) {
   lag += elapsed;
   last = now;
   while (lag >= 1 / 120) {
+    advanceRoutes(1 / 120);
     move(1 / 120);
     brushPines(1 / 120);
     lag -= 1 / 120;
@@ -3902,7 +4113,7 @@ function frame(now) {
     edge.scale.z=.4+wave;
   }
   spray.forEach((drop,i)=>drop.position.y=12-((now*.009+i*1.73)%7.8));
-  rotor.rotation.z = now * 0.00031;
+  updateGoals();
   const aim = target.clone();
   aim.y += 1.55;
   const radius=7.6;

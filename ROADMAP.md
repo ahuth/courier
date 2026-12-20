@@ -1,13 +1,13 @@
 # Amberwind Isle
 
-Build one compact, seamless island that rewards familiarity. Traversal is the core loop. Keep the low-poly style, dramatic clouds, central mountain and visible coastal landmarks. Make the terrain itself the platforming challenge. Favor overlapping routes, shortcuts and hidden places over empty distance. Keep the standalone HTML playable offline and on GitHub Pages.
+Build one compact, seamless island that rewards familiarity. Traversal is the core loop. Keep the low-poly style, dramatic clouds, central mountain and visible coastal landmarks. Connect distinct, visible platforming levels with easygoing countryside. Leave room for conversation, exploration and occasional tricky shortcuts. Let players approach each finish from any direction without loading screens or gates. Keep the standalone HTML playable offline and on GitHub Pages.
 
 Try one change at a time. Playtest each milestone before moving on. Commit each completed change to main with a short, simple message and no co-author footer.
 
 ## Playtest order
 
 - [x] Mountain landmark, summit approaches and lighthouse loop
-- [x] Minimal HUD, title in pause menu and no collectibles for now
+- [x] Minimal HUD, title in pause menu and a seal counter
 - [x] Coastal village with accessible rooftops, wall jumps and narrow alleys
 - [x] Autumn forest with traversable branches, fallen logs and streams
 - [x] Highlands with ravines, long-jump gaps and steep slopes
@@ -17,10 +17,22 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [x] A static, illustrated field map drawn from the satchel with M. Press E at star-marked brass sights to survey terrain or near landmarks to sketch them, and traversing secret passages traces shortcuts. Save the journal locally. No minimap or live location marker.
 - [x] Spread out the eight districts around a taller West Spire. Connect them with rolling meadows, winding trails, rocky foothills, a western stream and coastal dunes. Keep the fox’s speed and local jump distances unchanged.
 - [ ] Optional timed deliveries that reward learning routes. Keep free exploration untimed.
-- [ ] Bring back a form of collectible once it serves exploration.
+- [x] Place one golden seal at each finish until letter recipients take their place. Save seals with the journal.
 - [ ] NPCs and conversation. Let the mechanics guide any story later.
 
 Keep controls simple. Free Camera is the default. Preserve the existing jump, double jump, long jump, wall slide and wall kick. Kicks do not restore spent jumps or allow repeated kicks up the same face.
+
+## Seamless levels
+
+- The Old Aqueduct crosses the southeastern meadow on broken arches.
+- The Watchtower spirals up the eastern keep.
+- Windmill Ridge links moving sails to the grain hoist.
+- The Quarry climbs between cut rock faces north of the tower.
+- Whispering Falls follows wet ledges across the lake cascades.
+- The Smuggler’s Caves hide a seal in the eastern submerged tunnel.
+- Fernwood Canopy connects the high branches with swinging vines.
+- The Lighthouse wraps around the coastal stacks to the lantern balcony.
+- The Summit follows the mountain routes to the West Spire flag.
 
 ## Future traversal progression
 
