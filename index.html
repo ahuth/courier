@@ -98,11 +98,8 @@
       body:has(dialog[open]) #energy { display:none }
       #mapButton {position:fixed;right:18px;top:65px;background:#17373aec;border-radius:24px}
       #mapButton.fresh::after {content:"";position:absolute;right:0;top:0;width:10px;height:10px;border-radius:50%;background:#ffbf49;border:2px solid #28483c}
-      #sketchPrompt, #discovery {position:fixed;left:50%;top:7%;transform:translateX(-50%);background:#18393be8;
+      #discovery {position:fixed;left:50%;top:7%;transform:translateX(-50%);background:#18393be8;
         padding:10px 22px;color:#fff2cc;border-radius:40px;pointer-events:none;animation:inkIn .3s}
-      #sketchPrompt {top:70%;white-space:nowrap}
-      #sketchPrompt kbd {margin-right:8px;background:#ffda77;color:#17373a}
-      .reading #sketchPrompt,body:has(dialog[open]) #sketchPrompt {display:none}
       @keyframes inkIn {from {opacity:0}}
       .reading :is(#seals,#settings,#mapButton,footer,#energy){display:none}
       #atlas:not([hidden]){position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
@@ -126,7 +123,6 @@
     <div id="seals" role="status"><b>✦</b> Seals &nbsp;<span id="sealCount"></span><span id="course"></span></div>
     <button id="settings"><kbd>P</kbd> Settings</button>
     <button id="mapButton"><kbd id="mapKey">M</kbd> Map</button>
-    <div id="sketchPrompt" role="status" hidden><kbd></kbd><span></span></div>
     <div id="discovery" role="status" hidden></div>
     <section id="atlas" role="dialog" aria-modal="true" aria-label="Field map" hidden>
       <div id="folio"><canvas id="chart" width="1200" height="950"></canvas><canvas id="oldSheet" aria-hidden="true" width="1200" height="950"></canvas></div>
@@ -150,7 +146,7 @@
     </dialog>
     <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetDescription">
       <h2 id="resetTitle">Reset progress?</h2>
-      <p id="resetDescription">Erase all seals, surveys, sketches and shortcuts on this device and return to Start. Your controls will stay the same. This can't be undone.</p>
+      <p id="resetDescription">Erase all seals, map discoveries and shortcuts on this device and return to Start. Your controls will stay the same. This can't be undone.</p>
       <div class="actions"><button id="cancelReset" autofocus>Cancel</button><button id="confirmReset">Reset progress</button></div>
     </dialog>
     <div id="energy" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
@@ -2010,18 +2006,11 @@ grassland.material.onBeforeCompile=shader=>{
 
 const overheads=platforms.filter(o=>o.bottom!==undefined);
 
-// Overlooks and discoveries are independent. Coordinates are world X/Z;
-// the elevation check distinguishes rooftops, tunnels and paths below them.
-const overlooks=[
-  ["meadow","Millfields", 10,5,8.8, 0,2],
-  ["quay","South Quay",9.2,34.7,7.77, 1,32],
-  ["wood","Amberwood",-35,31.5,10.7, -36,29],
-  ["shrine","Cedar Court",-36,-2,11.8, -38,-8],
-  ["mount","West Spire",-28,-32,35.2, -12,-30],
-  ["lake","Mirrorwater",-22,-74,14.5, -25,-64],
-  ["heath","Windward Highlands",55,-52,19, 36,-48],
-  ["coast","Shell Coast",60,-16,15, 53,4]
-];
+// Original district centers retain the watercolor palette and old journal reveals.
+const regions=[
+  ["meadow",0,2],["quay",1,32],["wood",-36,29],["shrine",-38,-8],
+  ["mount",-12,-30],["lake",-25,-64],["heath",36,-48],["coast",53,4]
+].map(([id,x,z])=>[id,x+origin[id][0],z+origin[id][2]]);
 const places=[
   // id, inscription, x, z, feet height, radius, illustration
   ["mill","Old Windmill",1,-19,6,5,"mill"],
@@ -2057,52 +2046,16 @@ const districts={
   shrine:["columns"],mount:["peak","saddle","veil","ice"],lake:["pool","falls","westDive","eastDive"],
   heath:["gorge"],coast:["beacon","beach","cove","shell","blue"]
 };
-for(const row of [...overlooks,...places,...passages]){
+for(const row of [...places,...passages]){
   const id=row[0], region=origin[id]?id:Object.keys(districts).find(k=>districts[k].includes(id));
   const [dx,dy,dz]=origin[region];
   if(Array.isArray(row[2])){
     for(const point of [row[2],row[3]]){point[0]+=dx;point[1]+=dz}
   }else{
     row[2]+=dx;row[3]+=dz;
-    if(origin[id]){row[5]+=dx;row[6]+=dz}
   }
   row[4]+=dy;
 }
-// A four-point glint echoes the brass star printed on the chart.
-const sights=[],starShape=new T.Shape();
-starShape.moveTo(0,.8);
-for(const [u,v] of [[.15,.16],[.55,0],[.15,-.16],[0,-.8],[-.15,-.16],[-.55,0],[-.15,.16]])
-  starShape.lineTo(u,v);
-starShape.closePath();
-const starGeometry=new T.ShapeGeometry(starShape);
-const starGold=new T.MeshBasicMaterial({color:0xffaa21,side:T.DoubleSide});
-const starLight=new T.MeshBasicMaterial({color:0xfff9c2,side:T.DoubleSide});
-for(const [id,,x,z,y] of overlooks){
-  const marker=new T.Group();
-  marker.position.set(x,y,z);
-  scene.add(marker);
-  cyl(0,.56,0,.065,.11,1.12,0x67492f,8,marker);
-  cyl(0,1.12,0,.23,.12,.14,0xe19228,8,marker);
-  const ring=mesh(new T.TorusGeometry(.32,.053,6,20),0xffbb3b,0,1.52,0,marker);
-  ring.material.emissive.setHex(0x8b460b);
-  box(0,1.52,0,.038,.78,.038,0xffe196,marker);
-  box(0,1.52,0,.79,.038,.038,0xffe196,marker);
-  const glint=new T.Mesh(starGeometry,starGold);
-  const center=new T.Mesh(starGeometry,starLight);
-  center.scale.setScalar(.68);
-  center.position.z=.02;
-  glint.add(center);
-  // Subtle mystical amber beacon shaft rising from unsurveyed ancient sights
-  const beam = new T.Mesh(
-    new T.CylinderGeometry(0.06, 0.34, 16, 8, 1, true),
-    new T.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.14, side: T.DoubleSide, depthWrite: false })
-  );
-  beam.position.y = 9.5;
-  marker.add(beam);
-  marker.add(glint);
-  sights.push({id,marker,glint,beam});
-}
-
 // Living world atmosphere: soaring seabirds, drifting amberwind motes, and stylized breeze ribbons.
 const gullBodyMat = new T.MeshToonMaterial({ color: 0xfffaf0, gradientMap: toonRamp, flatShading: true });
 const gullWingMat = new T.MeshToonMaterial({ color: 0x4b6370, gradientMap: toonRamp, flatShading: true });
@@ -2214,7 +2167,7 @@ function finish(name,x,y,z,area){
       ray.material.emissive.setHex(0x99591a);
     }
   }
-  goals.push({name,x,y,z,seal,area});
+  goals.push({name,x,y,z,seal,area,key:"seal:"+name});
 }
 function pennant(x,y,z){
   cyl(x,y+1.5,z,.055,.09,3,timber,7);
@@ -2748,7 +2701,7 @@ const byId = id => document.getElementById(id);
 const panel = byId("panel"), slider = byId("sensitivity");
 const defaults = {
   Forward:"KeyW", Left:"KeyA", Backward:"KeyS", Right:"KeyD",
-  Map:"KeyM", Sketch:"KeyE", Jump:"Space", Sprint:"Shift", Respawn:"KeyR",
+  Map:"KeyM", Jump:"Space", Sprint:"Shift", Respawn:"KeyR",
   "Look left":"ArrowLeft", "Look right":"ArrowRight"
 };
 // Preserve controls saved before the rename.
@@ -2766,9 +2719,7 @@ try {
   if(saved?.bindings && !saved.bindings.Map)
     saved.bindings.Map=["KeyM","KeyN","KeyB","KeyG","KeyH","KeyT","KeyJ","KeyK","KeyL","KeyU"]
       .find(code=>!Object.values(saved.bindings).includes(code));
-  if(saved?.bindings && !saved.bindings.Sketch)
-    saved.bindings.Sketch=Array.from("EFQXCVZGHJKLBNMTYU",letter=>"Key"+letter)
-      .find(code=>!Object.values(saved.bindings).includes(code));
+  if(saved?.bindings)delete saved.bindings.Sketch;
   if (saved && Object.keys(defaults).every(k => typeof saved.bindings[k] === "string")
       && saved.sensitivity >= 25 && saved.sensitivity <= 250) {
     bindings = saved.bindings;
@@ -2874,7 +2825,6 @@ onkeydown = (e) => {
   e.preventDefault();
   if (e.repeat) return;
   keys.add(code);
-  if (code === bindings.Sketch) sketchNearby();
   if (code === bindings.Jump) jump();
   if (code === bindings.Respawn) reset(true);
 };
@@ -3233,6 +3183,8 @@ try {
   if(Array.isArray(saved?.known))saved.known.forEach(k=>known.add(k));
   if(Array.isArray(saved?.inked))saved.inked.forEach(k=>inked.add(k));
 } catch {}
+// Backfill seals earned before they were marked on the chart.
+for(const {name,key} of goals)if(collected.has(name))known.add(key);
 function saveJournal(){
   try{localStorage.setItem(journalKey,JSON.stringify({seals:[...collected],known:[...known],inked:[...inked]}))}
   catch{byId("mapTip").textContent="Map saved for this session only";}
@@ -3248,16 +3200,18 @@ function updateGoals(){
   const active=goals.find(g=>g.area(p.x,p.y,p.z));
   const title=active ? active.name+(collected.has(active.name)?" ✓":"") : "";
   if(byId("course").textContent!==title)byId("course").textContent=title;
-  for(const {name,x,y,z,seal} of goals){
+  for(const {name,x,y,z,seal,key} of goals){
     if(!seal.visible)continue;
     seal.position.y=y+1.2+.16*sin(routeTime*3);
     seal.rotation.y=routeTime*1.8;
     if(hypot(p.x-x,p.z-z)>1.25 || Math.abs(p.y-y)>1.45)continue;
     collected.add(name);
+    known.add(key);
+    mapButton.classList.add("fresh");
     refreshSeals();
     saveJournal();
     const notice=byId("discovery");
-    notice.textContent=name+"  ·  "+(collected.size===goals.length?"All seals found!":"Seal found");
+    notice.textContent=name+"  ·  "+(collected.size===goals.length?"All seals found!":"Seal found · Map updated");
     notice.hidden=false;
     clearTimeout(noticeTimer);
     noticeTimer=setTimeout(()=>notice.hidden=true,3300);
@@ -3275,51 +3229,11 @@ function discover(id,text){
   clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>notice.hidden=true,3300);
 }
-const sketchPrompt=byId("sketchPrompt");
-function nearbySketch(){
-  if(!ground&&!swimming)return;
-  // A survey takes priority when a landmark shares its summit.
-  for(const [id,name,x,z,y] of overlooks){
-    if(!known.has(id)&&ground&&Math.abs(p.y-y)<.74&&hypot(p.x-x,p.z-z)<2.75)
-      return {id,name,action:"Survey"};
-  }
-  let nearest,best=Infinity;
+function recordDiscoveries(){
   for(const [id,name,x,z,y,r,icon] of places){
-    const distance=hypot(p.x-x,p.z-z);
-    if(known.has("site:"+id)||distance>r||distance>=best)continue;
+    if(known.has("site:"+id)||hypot(p.x-x,p.z-z)>r)continue;
     if(Math.abs(p.y-y)>=(icon==="lake"?2.4:1.65))continue;
-    best=distance;
-    nearest={id:"site:"+id,name,action:"Sketch"};
-  }
-  return nearest;
-}
-function sketchNearby(){
-  const entry=nearbySketch();
-  if(!entry)return;
-  const {id,name,action}=entry;
-  if(action==="Survey"){
-    // West Spire's flag and sight occupy the same spot.
-    if(id==="mount")known.add("site:peak");
-    discover(id,name+" surveyed");
-  }else discover(id,name+" sketched");
-}
-function survey(now){
-  const entry=nearbySketch();
-  if(entry){
-    const key=label(bindings.Sketch),text=entry.action+" "+entry.name;
-    if(sketchPrompt.firstElementChild.textContent!==key)sketchPrompt.firstElementChild.textContent=key;
-    if(sketchPrompt.lastElementChild.textContent!==text)sketchPrompt.lastElementChild.textContent=text;
-  }
-  sketchPrompt.hidden=!entry;
-  for(const {id,marker,glint,beam} of sights){
-    marker.rotation.y=yaw;
-    glint.visible=!known.has(id);
-    if(beam) beam.visible=glint.visible;
-    if(!glint.visible)continue;
-    const size=T.MathUtils.clamp(marker.position.distanceTo(p)/30,.68,2.8);
-    glint.scale.setScalar(size);
-    glint.position.y=2.5+size+.18*sin(now*.003+marker.position.x);
-    if(beam) beam.material.opacity=0.09+0.06*sin(now*.0022+marker.position.z);
+    discover("site:"+id,name+" sketched");
   }
   for(const [id,name,a,b,y,r] of passages){
     if(known.has("trail:"+id))continue;
@@ -3515,16 +3429,22 @@ async function sampleIsland(){
       const water=inLake(x,z)&&h<lakeY;
       if(h< -4&&!water)continue;
       let nearest=Infinity,region;
-      for(const [id,,,,,u,v] of overlooks){
+      for(const [id,u,v] of regions){
         const d=(x-u)**2+(z-v)**2;
         if(d<nearest){nearest=d;region=id}
       }
       if(inLake(x,z))region="lake";
       if(x>120&&z> -16)region="coast";
       if(z>96&&Math.abs(x)<24)region="quay";
-      // Sketch the immediate surroundings without claiming either nearby survey.
+      // Assign every patch to its closest finish, including districts without a seal.
+      let key;
+      nearest=Infinity;
+      for(const goal of goals){
+        const d=(x-goal.x)**2+(z-goal.z)**2;
+        if(d<nearest){nearest=d;key=goal.key}
+      }
       const start=hypot(x-homePoint.x,z-homePoint.z)<17+sin(x*.4)+cos(z*.5);
-      cells[j*chartWidth+i]={h,water,region,start};
+      cells[j*chartWidth+i]={h,water,region,start,key};
     }
   }
   return cells;
@@ -3576,6 +3496,9 @@ const msCases=[
   [],[[3,2]],[[2,1]],[[3,1]],[[0,1]],[[0,3],[2,1]],[[0,2]],[[0,3]],
   [[0,3]],[[0,2]],[[0,1],[3,2]],[[0,1]],[[3,1]],[[2,1]],[[3,2]],[]
 ];
+function charted(cell,found){
+  return found.has(cell.key)||found.has(cell.region);
+}
 function drawTerrain(found){
   // Layer 1: Soft watercolor biome & directional relief wash (blurred & multiplied into parchment)
   const wash=document.createElement("canvas");
@@ -3595,7 +3518,7 @@ function drawTerrain(found){
     land[k]=1;
     if(cell.water)lakeMask[k]=1;
     else elev[k]=cell.h;
-    if(cell.start||found.has(cell.region))vis[k]=1;
+    if(cell.start||charted(cell,found))vis[k]=1;
   }
   for(let j=1;j<chartHeight-1;j++){
     for(let i=1;i<chartWidth-1;i++){
@@ -3703,7 +3626,7 @@ function drawChart(found){
   pen.drawImage(paper,0,0);
   drawTerrain(found);
   // Delicate engraved sea-wave flourishes in open water
-  if(overlooks.some(([id])=>found.has(id)))for(const [x,y] of [[108,313],[85,636],[226,878],[836,818],[1090,265],[997,184],[1093,674],[128,238],[1051,688],[341,825]]){
+  if(regions.some(([id])=>found.has(id))||goals.some(g=>found.has(g.key)))for(const [x,y] of [[108,313],[85,636],[226,878],[836,818],[1090,265],[997,184],[1093,674],[128,238],[1051,688],[341,825]]){
     local(x,y,0.88,()=>{pen.globalAlpha=.42;symbol("lake")});
   }
   for(const [x,z,kind,s] of [
@@ -3716,17 +3639,21 @@ function drawChart(found){
     [30,-25,"peak",.55],[116,-105,"peak",.54],[106,-110,"peak",.6],[86,-112,"peak",.47]
   ]){
     const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
-    if(cell && found.has(cell.region))local(X(x),Y(z),s,()=>symbol(kind));
+    if(cell && charted(cell,found))local(X(x),Y(z),s,()=>symbol(kind));
   }
-  if(found.has("lake")){
+  const revealed=new Set(regions.filter(([id,x,z])=>{
+    const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
+    return found.has(id)||(cell && charted(cell,found));
+  }).map(([id])=>id));
+  if(revealed.has("lake")){
     const line=new Path2D();
     for(let z=-98;z<=-38;z+=2)line.lineTo(X(creek(z).x),Y(z));
     pen.save();
     pen.strokeStyle=blue;pen.lineWidth=2.6;pen.globalAlpha=0.75;pen.stroke(line);
     pen.restore();
   }
-  if(found.has("wood"))mapStroke("M326 717 Q320 743 328 775",null,blue,2.8);
-  if(found.has("quay")){
+  if(revealed.has("wood"))mapStroke("M326 717 Q320 743 328 775",null,blue,2.8);
+  if(revealed.has("quay")){
     mapStroke("M625 755L625 846 M579 797L671 797",null,"#7e5534",2.2);
     for(const x of [-14,-7,7,15])local(X(x),Y(107),.38,()=>symbol("village"));
   }
@@ -3752,12 +3679,8 @@ function drawChart(found){
     local(X(x),Y(z),kind==="note" ? .9 : .96,()=>symbol(kind));
     words(name,X(x)+u,Y(z)+v,handwriting,kind==="note"?russet:mapInk,"center",3);
   }
-  for(const [id,name,x,z] of overlooks){
-    if(!found.has(id))continue;
-    local(X(x),Y(z),.72,()=>mapStroke("M0-10L2.5-2.5 10 0 2.5 2.5 0 10 -2.5 2.5 -10 0 -2.5-2.5Z","#df9d32",mapInk,1.15,0.75));
-  }
   for(const [id,name,x,y] of [["heath","WINDWARD HIGHLANDS",911,109],["coast","SHELL COAST",962,595],["meadow","MILLFIELDS",625,677]]){
-    if(found.has(id))words(name,x,y,"italic bold 19px "+cartoSerif,mapInkSoft,"center",3);
+    if(revealed.has(id))words(name,x,y,"italic bold 19px "+cartoSerif,mapInkSoft,"center",3);
   }
   // Vintage nautical chart border with degree ticks and corner flourishes
   pen.strokeStyle="#7c5d3a";pen.lineWidth=1.8;pen.strokeRect(18,18,1164,914);
@@ -3817,6 +3740,16 @@ function drawChart(found){
     mapStroke("M-4 0Q0-4 4 0Q0 4-4 0Z",mapInk,mapInk,1.0,0.85);
     words("Start",12,4,"italic bold 19px "+cartoSerif,russet,"left",3);
   });
+  // Stamp earned seals above the landmark illustrations, at the pickup itself.
+  for(const {key,x,z} of goals)if(found.has(key)){
+    local(X(x),Y(z),1,()=>{
+      pen.beginPath();
+      pen.arc(0,0,10,0,2*pi);
+      pen.fillStyle="#9c421d";pen.fill();
+      pen.lineWidth=2.5;pen.strokeStyle="#ffd579";pen.stroke();
+      mapStroke("M0-8L2-2 8 0 2 2 0 8 -2 2 -8 0 -2-2Z","#fff0a6",mapInk,.65,.95);
+    });
+  }
   for(const x of [300,600,900]){
     const fold=pen.createLinearGradient(x-14,0,x+16,0);
     fold.addColorStop(0,"#63451b00");fold.addColorStop(.47,"#63451b1a");fold.addColorStop(.5,"#fffde469");fold.addColorStop(1,"#fffde400");
@@ -3900,13 +3833,13 @@ function openMap(){
   viewBefore={arm:arms[1].rotation.clone(),position:arms[1].position.clone(),
     camera:camera.position.clone(),rotation:camera.quaternion.clone()};
   sheet.setAttribute("aria-label","Amberwind Isle. Flag marks the starting point. "+[
-    ...overlooks.filter(([id])=>known.has(id)).map(o=>o[1]+" surveyed"),
+    ...goals.filter(g=>known.has(g.key)).map(g=>g.name+" seal collected"),
     ...places.filter(([id])=>known.has("site:"+id)).map(o=>o[1]),
     ...passages.filter(([id])=>known.has("trail:"+id)).map(o=>o[1])
   ].join(". "));
   mapButton.classList.remove("fresh");
   byId("closeKey").textContent=label(bindings.Map);
-  byId("mapTip").textContent="Press "+label(bindings.Sketch)+" at golden stars to survey, or near landmarks to sketch. Cross passages to trace shortcuts.";
+  byId("mapTip").textContent="Seals reveal the map. Nearby landmarks are sketched automatically. Cross passages to trace shortcuts.";
   openTime=performance.now();
   unfolded=false;
 }
@@ -4102,7 +4035,7 @@ function frame(now) {
     brushPines(1 / 120);
     lag -= 1 / 120;
   }
-  survey(now);
+  recordDiscoveries();
   animateWater(elapsed);
   animateAtmosphere(now);
   showStamina();
