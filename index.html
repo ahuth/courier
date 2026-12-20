@@ -101,16 +101,7 @@
       #sketchPrompt kbd {margin-right:8px;background:#ffda77;color:#17373a}
       .reading #sketchPrompt,body:has(dialog[open]) #sketchPrompt {display:none}
       @keyframes inkIn {from {opacity:0}}
-      .reading :is(#settings,#mapButton,footer,#energy,#hud,#deliveryHud){display:none}
-      #hud{position:fixed;top:18px;left:18px;display:flex;gap:10px;pointer-events:none;z-index:2}
-      #hud span{background:#17373ae6;border:1px solid #fff4;border-radius:24px;padding:7px 14px;font-size:13px;color:#fff5d6;box-shadow:0 4px 14px #10262333;display:inline-flex;align-items:center;gap:6px}
-      #hud span[hidden]{display:none}
-      #deliveryHud{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:#17373af0;border:1px solid #ffd16b88;border-radius:28px;padding:9px 20px;color:#fff6d6;box-shadow:0 8px 24px #0e242255;display:flex;align-items:center;gap:14px;font-size:14px;pointer-events:none;z-index:3}
-      #deliveryHud[hidden]{display:none}
-      #deliveryHud strong{color:#ffd16b}
-      #deliveryHud .timer{font-variant-numeric:tabular-nums;font-weight:700;padding:2px 9px;border-radius:14px;background:#ffffff1a}
-      #deliveryHud .timer.warn{background:#c84b2a;color:#fff7e0}
-      #deliveryHud small{opacity:.78;font-size:12px}
+      .reading :is(#settings,#mapButton,footer,#energy){display:none}
       #atlas:not([hidden]){position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;
         flex-direction:column;background:#102422cc;backdrop-filter:blur(8px);animation:inkIn .28s}
       #folio{position:relative;width:min(94vw,calc((100dvh - 92px)*1.263));aspect-ratio:1200/950;
@@ -131,16 +122,6 @@
   <body>
     <button id="settings"><kbd>P</kbd> Settings</button>
     <button id="mapButton"><kbd id="mapKey">M</kbd> Map</button>
-    <div id="hud" aria-live="polite">
-      <span id="featherCount" hidden>🪶 <b>0/16</b></span>
-      <span id="gliderBadge" hidden>🍃 Glider</span>
-      <span id="mailCount" hidden>✉ <b>0/6</b></span>
-    </div>
-    <div id="deliveryHud" hidden>
-      <span>✉ <strong id="delDest"></strong></span>
-      <span class="timer" id="delTimer">0.0s</span>
-      <small id="delPar"></small>
-    </div>
     <div id="sketchPrompt" role="status" hidden><kbd></kbd><span></span></div>
     <div id="discovery" role="status" hidden></div>
     <section id="atlas" role="dialog" aria-modal="true" aria-label="Field map" hidden>
@@ -289,7 +270,7 @@ toonRamp.needsUpdate = true;
 const mats = new Map();
 function mesh(g, c, x, y, z, parent = world) {
   if (!mats.has(c))
-    mats.set(c, new T.MeshToonMaterial({ color: c, gradientMap: toonRamp }));
+    mats.set(c, new T.MeshToonMaterial({ color: c, gradientMap: toonRamp, flatShading: true }));
   const o = new T.Mesh(g, mats.get(c));
   o.position.set(x, y, z);
   o.castShadow = o.receiveShadow = true;
@@ -413,8 +394,8 @@ for (let i = 0; i < 28; i++) {
 // Sculpted, drifting cumulus cloud banks with warm sunlit tops and soft peach-lavender bases.
 const cloudGroup = new T.Group();
 scene.add(cloudGroup);
-const cloudTopMat = new T.MeshToonMaterial({ color: 0xfff8ea, gradientMap: toonRamp });
-const cloudBaseMat = new T.MeshToonMaterial({ color: 0xe9d8cf, gradientMap: toonRamp });
+const cloudTopMat = new T.MeshToonMaterial({ color: 0xfff8ea, gradientMap: toonRamp, flatShading: true });
+const cloudBaseMat = new T.MeshToonMaterial({ color: 0xe9d8cf, gradientMap: toonRamp, flatShading: true });
 for (let i = 0; i < 24; i++) {
   const a = i * 2.399,
     r = 250 + rand() * 680,
@@ -1260,7 +1241,7 @@ leafShape.setAttribute("position",new T.Float32BufferAttribute([
 leafShape.setIndex([0,3,1, 1,3,2, 0,1,4, 1,2,4]);
 leafShape.computeVertexNormals();
 const fallingLeaves=new T.InstancedMesh(leafShape,
-  new T.MeshToonMaterial({side:T.DoubleSide,gradientMap:toonRamp}),180);
+  new T.MeshToonMaterial({side:T.DoubleSide,gradientMap:toonRamp,flatShading:true}),180);
 fallingLeaves.instanceMatrix.setUsage(T.DynamicDrawUsage);
 fallingLeaves.frustumCulled=false;
 scene.add(fallingLeaves);
@@ -1896,7 +1877,7 @@ function coloredSurface(vertices,colors){
   g.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
   g.setAttribute("color",new T.Float32BufferAttribute(colors,3));
   g.computeVertexNormals();
-  const surface=new T.Mesh(g,new T.MeshToonMaterial({vertexColors:true,gradientMap:toonRamp}));
+  const surface=new T.Mesh(g,new T.MeshToonMaterial({vertexColors:true,gradientMap:toonRamp,flatShading:true}));
   surface.receiveShadow=true;
   scene.add(surface);
   vertices.length=colors.length=0;
@@ -2117,8 +2098,8 @@ for(const [id,,x,z,y] of overlooks){
 }
 
 // Living world atmosphere: soaring seabirds, drifting amberwind motes, and stylized breeze ribbons.
-const gullBodyMat = new T.MeshToonMaterial({ color: 0xfffaf0, gradientMap: toonRamp });
-const gullWingMat = new T.MeshToonMaterial({ color: 0x4b6370, gradientMap: toonRamp });
+const gullBodyMat = new T.MeshToonMaterial({ color: 0xfffaf0, gradientMap: toonRamp, flatShading: true });
+const gullWingMat = new T.MeshToonMaterial({ color: 0x4b6370, gradientMap: toonRamp, flatShading: true });
 const wingGeo = new T.BufferGeometry();
 wingGeo.setAttribute("position", new T.Float32BufferAttribute([
   0, 0, -0.18,  0.95, 0.08, -0.04,  0, 0, 0.22,
@@ -2345,45 +2326,6 @@ shadow.castShadow = false;
 const pose = new T.Group();
 pose.add(...fox.children.slice());
 fox.add(pose);
-// Stylized Autumn-Leaf Glider attached above the fox's paws (unfurls while gliding).
-const gliderMesh = new T.Group();
-gliderMesh.position.set(0, 2.02, 0.05);
-const leafCanopyMat = new T.MeshToonMaterial({ color: 0xe86b24, gradientMap: toonRamp, side: T.DoubleSide });
-const leafAccentMat = new T.MeshToonMaterial({ color: 0xffbf3b, gradientMap: toonRamp, side: T.DoubleSide });
-const sparMat = new T.MeshToonMaterial({ color: 0x5c3621, gradientMap: toonRamp });
-for (const side of [-1, 1]) {
-  const wing = new T.Mesh(new T.BoxGeometry(1.18, 0.055, 0.92), leafCanopyMat);
-  wing.position.set(side * 0.56, 0.04, 0.02);
-  wing.rotation.z = -side * 0.14;
-  wing.rotation.y = side * 0.18;
-  const tip = new T.Mesh(new T.BoxGeometry(0.58, 0.045, 0.62), leafAccentMat);
-  tip.position.set(side * 1.24, 0.13, 0.12);
-  tip.rotation.z = -side * 0.22;
-  tip.rotation.y = side * 0.28;
-  gliderMesh.add(wing, tip);
-}
-const centerLeaf = new T.Mesh(new T.BoxGeometry(0.55, 0.06, 1.05), leafAccentMat);
-centerLeaf.position.set(0, 0.02, -0.06);
-const handleBar = new T.Mesh(new T.CylinderGeometry(0.032, 0.032, 1.05, 6), sparMat);
-handleBar.rotation.z = pi / 2;
-handleBar.position.set(0, -0.34, -0.05);
-for (const side of [-1, 1]) {
-  const strut = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.42, 5), sparMat);
-  strut.position.set(side * 0.36, -0.15, -0.02);
-  strut.rotation.z = side * 0.24;
-  gliderMesh.add(strut);
-}
-gliderMesh.add(centerLeaf, handleBar);
-gliderMesh.visible = false;
-pose.add(gliderMesh);
-// Ribbon-tied courier parcel strapped to the satchel when carrying mail.
-const parcelMesh = new T.Group();
-parcelMesh.position.set(0, 1.12, 0.36);
-box(0, 0, 0, 0.42, 0.30, 0.32, 0xc79258, parcelMesh);
-box(0, 0, 0, 0.44, 0.07, 0.34, 0xc83226, parcelMesh);
-box(0, 0, 0, 0.07, 0.32, 0.34, 0xc83226, parcelMesh);
-parcelMesh.visible = false;
-pose.add(parcelMesh);
 const paw = ball(.57,1.39,0,.115,.135,.12,ink,pose);
 paw.visible = false;
 const stamina={current:25,max:25};
@@ -2754,7 +2696,6 @@ onkeydown = (e) => {
   if (code === bindings.Sketch) sketchNearby();
   if (code === bindings.Jump) jump();
   if (code === bindings.Respawn) reset(true);
-  if (code === "KeyX" && activeDelivery) cancelDelivery();
 };
 onkeyup = e => keys.delete(keyCode(e));
 const canvas = renderer.domElement;
@@ -2766,15 +2707,12 @@ function clearInput() {
 }
 onblur = clearInput;
 canvas.oncontextmenu = e => e.preventDefault();
-let rmbDown = false;
 canvas.onmousedown = e => {
   if (e.button === 2 && !panel.open && !reading) {
     e.preventDefault();
-    rmbDown = true;
     jump();
   }
 };
-window.addEventListener("mouseup", e => { if (e.button === 2) rmbDown = false; });
 function dragFallback() {
   lookHint.innerHTML = "<kbd>Drag</kbd> Look";
 }
@@ -2861,41 +2799,15 @@ function move(dt) {
       v.x = 15.5 * longJumpRange * (a || b ? dx : -sin(facing));
       v.z = 15.5 * longJumpRange * (a || b ? dz : -cos(facing));
       v.y = 9.6;
-      sfx.longJump();
-    } else {
-      v.y = first ? 11 : 10.2;
-      sfx.jump(!first);
-    }
+    } else v.y = first ? 11 : 10.2;
   }
   buffer -= dt;
-  // Leaf Glider: hold Jump/RMB in midair once unlocked to soar and ride updrafts.
-  const wantGlide = progress.glider && !ground && !climbing && !contact && !pullUp && !swimming &&
-    (keys.has(bindings.Jump) || rmbDown) && (gliding ? v.y < 11.5 : v.y < 0.6);
-  if (wantGlide && !gliding) {
-    gliding = true;
-    long = false;
-    takeoff = null;
-    sfx.glider();
-  } else if (!wantGlide) {
-    gliding = false;
-  }
-  // Gale Dash (unlocked after 2 Mail Deliveries): tap Sprint while gliding for a wind burst!
-  const dashUnlocked = Object.keys(progress.deliveries).length >= 2;
-  if (gliding && dashUnlocked && sprint && dashReady) {
-    dashReady = false;
-    const fx = a || b ? dx : -sin(facing), fz = a || b ? dz : -cos(facing);
-    v.x = fx * 19.5;
-    v.z = fz * 19.5;
-    v.y = Math.max(v.y, 1.8);
-    sfx.dash();
-    spawnBurst(p, 0xd9f7ff, 10);
-  }
   // Keep the grip fixed even if the camera orbits while hanging.
   const gripping = climbing && contact && !kickTime && b<=0;
-  const speed = gripping ? 0 : gliding ? 11.4 : ground && sprint ? 14.25 : 9.5 * (long ? longJumpRange : 1);
+  const speed = gripping ? 0 : ground && sprint ? 14.25 : 9.5 * (long ? longJumpRange : 1);
   const ax = (slide ? 0 : dx * speed) - v.x,
     az = (slide ? 0 : dz * speed) - v.z;
-  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 5 : gliding ? 20 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
+  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 5 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
@@ -2936,25 +2848,7 @@ function move(dt) {
       p.z += (p.z - o.z) * (r / d - 1);
     }
   }
-  v.y -= (gliding ? 7.5 : 30) * dt;
-  if (gliding) {
-    let inUpdraft = false;
-    for (const u of updrafts) {
-      if (!u.active) continue;
-      if (hypot(p.x - u.x, p.z - u.z) < u.r && p.y >= u.y - 1 && p.y <= u.y + u.h) {
-        inUpdraft = true;
-        v.y = Math.min(v.y + 38 * dt, 10.8);
-        stamina.current = Math.min(stamina.max, stamina.current + 35 * dt);
-        dashReady = true;
-        if (!wasInUpdraft) sfx.updraft();
-        break;
-      }
-    }
-    wasInUpdraft = inUpdraft;
-    if (!inUpdraft && v.y < -2.45) v.y = -2.45;
-  } else {
-    wasInUpdraft = false;
-  }
+  v.y -= 30 * dt;
   // Latch only after leaving the ground. Let an ordinary jump or a
   // reachable second jump clear low walls before taking over.
   const wasClimbing=climbing;
@@ -3047,8 +2941,6 @@ function move(dt) {
     v.y = 0;
     jumps = 0;
     long = false;
-    gliding = false;
-    dashReady = true;
     if (y >= -2.85 && floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
   if (!ground && p.y<=waterline() && v.y<=0 && y<waterline()){
@@ -3145,436 +3037,9 @@ function move(dt) {
       leg.position.z*=1-blend;
     }
   }
-  // Animate Leaf Glider canopy and raised arms while soaring.
-  gliderOpen = T.MathUtils.damp(gliderOpen, gliding ? 1 : 0, 14, dt);
-  gliderMesh.visible = gliderOpen > 0.03;
-  if (gliderMesh.visible) {
-    gliderMesh.scale.set(gliderOpen, gliderOpen, gliderOpen);
-    gliderMesh.rotation.z = T.MathUtils.clamp(-sideways * 0.03, -0.26, 0.26);
-    gliderMesh.rotation.x = 0.08 + sin(wind.value * 2.2) * 0.04;
-    for (let i = 0; i < 2; i++) {
-      arms[i].position.y = T.MathUtils.lerp(arms[i].position.y, 1.48, gliderOpen);
-      arms[i].rotation.x = T.MathUtils.lerp(arms[i].rotation.x, -2.5, gliderOpen);
-    }
-  }
   shadow.position.set(p.x, (onLeaves ? leaves : floor(p.x,p.z,0,p.y+2)) + .05, p.z);
   target.lerp(p, 1 - Math.exp(-dt * 14));
 }
-// Procedural WebAudio soundscape — zero external assets, warm painterly tones.
-let audioCtx;
-function tone(freq, dur = 0.14, type = "sine", vol = 0.08, slide = 0, delay = 0) {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    const now = audioCtx.currentTime + delay;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * slide), now + dur);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(vol, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
-  } catch {}
-}
-const sfx = {
-  jump(second) { tone(second ? 420 : 290, 0.13, "triangle", 0.065, second ? 1.55 : 1.45); },
-  longJump() { tone(240, 0.18, "triangle", 0.075, 1.9); tone(520, 0.12, "sine", 0.04, 1.25, 0.03); },
-  feather(n = 0) {
-    const base = 523.25 * Math.pow(1.06, n % 6);
-    [1, 1.25, 1.5, 2].forEach((r, i) => tone(base * r, 0.24, "sine", 0.065, 1.01, i * 0.055));
-  },
-  discover() { [392, 493.88, 587.33, 783.99].forEach((f, i) => tone(f, 0.32, "triangle", 0.07, 1.0, i * 0.08)); },
-  glider() { tone(330, 0.2, "sine", 0.05, 1.4); tone(495, 0.22, "triangle", 0.04, 1.15, 0.04); },
-  updraft() { tone(280, 0.28, "sine", 0.045, 1.85); },
-  dash() { tone(440, 0.16, "triangle", 0.07, 1.9); tone(660, 0.18, "sine", 0.05, 1.4, 0.03); },
-  mailStart() { tone(440, 0.16, "triangle", 0.07); tone(587.33, 0.28, "triangle", 0.08, 1.0, 0.12); },
-  mailDone(gold) {
-    const notes = gold ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25];
-    notes.forEach((f, i) => tone(f, 0.34, "triangle", 0.08, 1.0, i * 0.085));
-  },
-  chime(step = 0) {
-    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
-    tone(scale[step % scale.length], 0.42, "sine", 0.085);
-    tone(scale[step % scale.length] * 2, 0.26, "sine", 0.03, 1.0, 0.02);
-  },
-  map() { tone(210, 0.08, "triangle", 0.04, 0.75); },
-};
-
-// Celebratory golden sparkle burst pool for pickups, discoveries and deliveries.
-const sparkles = Array.from({ length: 28 }, () => {
-  const m = new T.Mesh(
-    new T.OctahedronGeometry(0.14, 0),
-    new T.MeshBasicMaterial({ color: 0xffe47a })
-  );
-  m.visible = false;
-  scene.add(m);
-  return { m, vel: new T.Vector3(), life: 0 };
-});
-let nextSpark = 0;
-function spawnBurst(pos, hex = 0xffe47a, count = 12) {
-  for (let i = 0; i < count; i++) {
-    const s = sparkles[nextSpark++ % sparkles.length];
-    s.m.material.color.setHex(hex);
-    s.m.position.copy(pos).add(new T.Vector3(0, 0.8, 0));
-    const a = rand() * pi * 2, sp = 2.6 + rand() * 4.5;
-    s.vel.set(cos(a) * sp, 3.2 + rand() * 4.2, sin(a) * sp);
-    s.life = 0.55 + rand() * 0.35;
-    s.m.visible = true;
-  }
-}
-function updateSparkles(dt) {
-  for (const s of sparkles) {
-    if (s.life <= 0) continue;
-    s.life -= dt;
-    if (s.life <= 0) { s.m.visible = false; continue; }
-    s.vel.y -= 10 * dt;
-    s.m.position.addScaledVector(s.vel, dt);
-    s.m.rotation.y += dt * 7;
-    s.m.scale.setScalar(Math.min(1, s.life * 2.2));
-  }
-}
-
-function showToast(text, duration = 3300) {
-  const notice = byId("discovery");
-  notice.textContent = text;
-  notice.hidden = false;
-  clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => (notice.hidden = true), duration);
-}
-
-// Persistent gameplay progress (feathers, glider, deliveries, chime trials).
-const progressKey = "amberwind.progress.v1";
-const progress = { feathers: [], glider: false, deliveries: {}, chimes: [] };
-try {
-  const sp = JSON.parse(localStorage.getItem(progressKey));
-  if (Array.isArray(sp?.feathers)) progress.feathers = sp.feathers;
-  if (sp?.glider) progress.glider = true;
-  if (sp?.deliveries && typeof sp.deliveries === "object") progress.deliveries = sp.deliveries;
-  if (Array.isArray(sp?.chimes)) progress.chimes = sp.chimes;
-} catch {}
-function saveProgress() {
-  try { localStorage.setItem(progressKey, JSON.stringify(progress)); } catch {}
-}
-function syncProgressHud() {
-  stamina.max = 25 + progress.feathers.length * 5;
-  const fc = byId("featherCount");
-  fc.hidden = progress.feathers.length === 0;
-  fc.querySelector("b").textContent = progress.feathers.length + "/" + feathers.length;
-  byId("gliderBadge").hidden = !progress.glider;
-  const doneCount = Object.keys(progress.deliveries).length;
-  const mc = byId("mailCount");
-  mc.hidden = doneCount === 0;
-  mc.querySelector("b").textContent = doneCount + "/" + mailRoutes.length;
-}
-
-// 16 glowing Amber Feathers tucked into scenic routes, rooftops, caves and peaks.
-const featherDefs = [
-  ["f_trail", 3, 72],
-  ["f_mill", 4, 29],
-  ["f_quay_roof", 9.2, 116.7],
-  ["f_pier", 1, 131],
-  ["f_log", -104, 93],
-  ["f_fairy", -119, 93],
-  ["f_ruins", -122, -1],
-  ["f_ridge", -4, -26],
-  ["f_snow", -3, -34],
-  ["f_spire", -22, -35],
-  ["f_falls", -92, -120],
-  ["f_lake", -93, -112],
-  ["f_gap", 94, -110],
-  ["f_heath", 116, -106],
-  ["f_light", 146, -3],
-  ["f_cove", 148, 22],
-];
-const featherMat = new T.MeshBasicMaterial({ color: 0xffc845 });
-const featherCoreMat = new T.MeshBasicMaterial({ color: 0xfff7c4 });
-const featherHaloMat = new T.MeshBasicMaterial({ color: 0xffe48a, transparent: true, opacity: 0.42, side: T.DoubleSide, depthWrite: false });
-const feathers = featherDefs.map(([id, x, z]) => {
-  const y = Math.max(floor(x, z), waterLevel(x, z)) + 1.35;
-  const g = new T.Group();
-  g.position.set(x, y, z);
-  const plume = new T.Mesh(new T.OctahedronGeometry(0.42, 0), featherMat);
-  plume.scale.set(0.55, 1.35, 0.28);
-  const tip = new T.Mesh(new T.OctahedronGeometry(0.26, 0), featherCoreMat);
-  tip.scale.set(0.5, 1.1, 0.25);
-  tip.position.y = 0.24;
-  const ring = new T.Mesh(new T.RingGeometry(0.48, 0.62, 18), featherHaloMat);
-  g.add(plume, tip, ring);
-  g.visible = !progress.feathers.includes(id);
-  scene.add(g);
-  return { id, x, y, z, g, ring };
-});
-
-function updateFeathers(now) {
-  const t = now * 0.0024;
-  for (const f of feathers) {
-    if (!f.g.visible) continue;
-    f.g.position.y = f.y + sin(t + f.x * 0.3) * 0.24;
-    f.g.rotation.y = t * 0.9 + f.z * 0.2;
-    f.ring.rotation.x = t * 0.7;
-    if (hypot(p.x - f.x, p.z - f.z) < 1.65 && Math.abs(p.y + 0.9 - f.g.position.y) < 1.8) {
-      f.g.visible = false;
-      if (!progress.feathers.includes(f.id)) {
-        progress.feathers.push(f.id);
-        saveProgress();
-        syncProgressHud();
-      }
-      stamina.current = stamina.max;
-      sfx.feather(progress.feathers.length);
-      spawnBurst(f.g.position, 0xffd659, 16);
-      showToast(`Amber Feather (${progress.feathers.length}/${feathers.length})  ·  Max Stamina +5`);
-    }
-  }
-}
-
-let gliding = false, gliderOpen = 0, dashReady = true, wasInUpdraft = false;
-
-// Ancient Wind-Kite Shrine perched on the Old Windmill terrace (unlocks the Leaf Glider).
-const gliderSite = { x: 5.5, z: 29, y: floor(5.5, 29) };
-const gliderShrine = new T.Group();
-gliderShrine.position.set(gliderSite.x, gliderSite.y, gliderSite.z);
-cyl(0, 0.35, 0, 0.55, 0.72, 0.7, 0x8d887e, 7, gliderShrine);
-const shrineKite = gliderMesh.clone();
-shrineKite.visible = !progress.glider;
-shrineKite.position.set(0, 1.55, 0);
-shrineKite.scale.setScalar(0.82);
-const shrineBeam = new T.Mesh(
-  new T.CylinderGeometry(0.08, 0.42, 18, 8, 1, true),
-  new T.MeshBasicMaterial({ color: 0xffc845, transparent: true, opacity: 0.16, side: T.DoubleSide, depthWrite: false })
-);
-shrineBeam.position.y = 10;
-shrineBeam.visible = !progress.glider;
-gliderShrine.add(shrineKite, shrineBeam);
-scene.add(gliderShrine);
-
-// Swirling Wind Updrafts (launch you skyward while gliding).
-const updraftMat = new T.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.34, side: T.DoubleSide, depthWrite: false });
-const updraftDefs = [
-  [12, 46, 3.6, 17, true],
-  [-14, 108, 4.0, 20, true],
-  [-86, 84, 4.2, 22, true],
-  [-108, 10, 4.2, 26, true],
-  [-92, -110, 4.4, 25, true],
-  [94, -110, 4.8, 28, true],
-  [134, 24, 4.2, 24, true],
-];
-const updrafts = [];
-function makeUpdraft(x, z, r, h, active = true) {
-  const y = Math.max(floor(x, z), waterLevel(x, z));
-  const g = new T.Group();
-  g.position.set(x, y, z);
-  const rings = [];
-  for (let i = 0; i < 4; i++) {
-    const ring = new T.Mesh(new T.TorusGeometry(r * (0.52 + i * 0.11), 0.06, 5, 18), updraftMat);
-    ring.rotation.x = pi / 2;
-    g.add(ring);
-    rings.push(ring);
-  }
-  g.visible = active;
-  scene.add(g);
-  const u = { x, y, z, r, h, active, g, rings };
-  updrafts.push(u);
-  return u;
-}
-for (const [x, z, r, h, act] of updraftDefs) makeUpdraft(x, z, r, h, act);
-
-// Environmental Platforming Puzzles: 3 Aerial Wind-Chime Rings.
-// Gliding or long-jumping through a ring activates a permanent updraft and refills stamina!
-const chimeMat = new T.MeshBasicMaterial({ color: 0xffe066 });
-const chimeDoneMat = new T.MeshBasicMaterial({ color: 0x7ef2d4 });
-const chimeDefs = [
-  ["c_meadow", "Millfields Breeze Ring", 15, 62, 7.5],
-  ["c_gap", "Windward Chasm Ring", 84, -96, 12.0],
-  ["c_coast", "Shell Arch Ring", 126, 36, 9.5],
-];
-const chimes = chimeDefs.map(([id, name, x, z, lift]) => {
-  const baseY = Math.max(floor(x, z), waterLevel(x, z));
-  const y = baseY + lift;
-  const done = progress.chimes.includes(id);
-  const ring = new T.Mesh(new T.TorusGeometry(2.1, 0.14, 8, 24), done ? chimeDoneMat : chimeMat);
-  ring.position.set(x, y, z);
-  scene.add(ring);
-  const rewardUpdraft = makeUpdraft(x, z, 4.0, lift + 14, done);
-  return { id, name, x, y, z, ring, done, rewardUpdraft };
-});
-
-// Seamless Timed Mail Delivery Loop: Wooden Postboxes + 6 Handcrafted Routes.
-const postboxDefs = {
-  start:  { name: "Trailhead Post", x: -1.5, z: 86 },
-  quay:   { name: "South Quay",     x: 0,    z: 110 },
-  mill:   { name: "Old Windmill",   x: 1,    z: 29 },
-  wood:   { name: "Amberwood",      x: -98,  z: 89 },
-  shrine: { name: "Cedar Court",    x: -122, z: -1 },
-  spire:  { name: "West Spire",     x: -22,  z: -35 },
-  light:  { name: "East Light",     x: 146,  z: -3 },
-  pier:   { name: "Fisher's Pier",  x: 1,    z: 131 },
-};
-const mailRoutes = [
-  { id: "harbour",        from: "start",  to: "quay",  title: "Harbour Post",         par: 22 },
-  { id: "millrun",        from: "quay",   to: "mill",  title: "Miller's Parcel",      par: 28 },
-  { id: "canopy",         from: "mill",   to: "wood",  title: "Canopy Express",       par: 26 },
-  { id: "lighthouse",     from: "quay",   to: "light", title: "Tide-Runner's Letter", par: 42 },
-  { id: "summit",         from: "shrine", to: "spire", title: "Summit Dispatch",      par: 44 },
-  { id: "island_express", from: "spire",  to: "pier",  title: "Island Express",       par: 34 },
-];
-const postboxes = {};
-for (const [id, info] of Object.entries(postboxDefs)) {
-  const y = floor(info.x, info.z);
-  const g = new T.Group();
-  g.position.set(info.x, y, info.z);
-  cyl(0, 0.55, 0, 0.08, 0.10, 1.1, 0x6b4428, 6, g);
-  box(0, 1.18, 0, 0.52, 0.42, 0.66, 0x3b6e82, g);
-  box(0, 1.41, 0, 0.58, 0.08, 0.72, 0xc83226, g);
-  const flag = new T.Group();
-  flag.position.set(0.28, 1.18, 0.1);
-  box(0, 0.16, 0, 0.04, 0.34, 0.05, 0xc83226, flag);
-  box(0, 0.28, -0.09, 0.04, 0.12, 0.18, 0xffd16b, flag);
-  g.add(flag);
-  scene.add(g);
-  postboxes[id] = { id, ...info, y, g, flag };
-}
-// Tall coral-gold beacon that marks the active mail delivery destination from across the island.
-const deliveryBeacon = new T.Group();
-const beaconShaft = new T.Mesh(
-  new T.CylinderGeometry(0.18, 0.85, 55, 10, 1, true),
-  new T.MeshBasicMaterial({ color: 0xff7b47, transparent: true, opacity: 0.24, side: T.DoubleSide, depthWrite: false })
-);
-beaconShaft.position.y = 28;
-const beaconRing = new T.Mesh(
-  new T.TorusGeometry(1.4, 0.12, 8, 22),
-  new T.MeshBasicMaterial({ color: 0xffd16b })
-);
-beaconRing.rotation.x = pi / 2;
-beaconRing.position.y = 2.4;
-deliveryBeacon.add(beaconShaft, beaconRing);
-deliveryBeacon.visible = false;
-scene.add(deliveryBeacon);
-
-let activeDelivery = null; // { route, startTime }
-function startDelivery(route) {
-  activeDelivery = { route, startTime: performance.now() };
-  const dest = postboxes[route.to];
-  deliveryBeacon.position.set(dest.x, dest.y, dest.z);
-  deliveryBeacon.visible = true;
-  parcelMesh.visible = true;
-  byId("delDest").textContent = route.title + " → " + dest.name;
-  byId("delPar").textContent = "Gold ≤ " + route.par + "s  ·  X to cancel";
-  byId("deliveryHud").hidden = false;
-  sfx.mailStart();
-  spawnBurst(p, 0xffd16b, 12);
-}
-function cancelDelivery(quiet = false) {
-  if (!activeDelivery) return;
-  activeDelivery = null;
-  deliveryBeacon.visible = false;
-  parcelMesh.visible = false;
-  byId("deliveryHud").hidden = true;
-  if (!quiet) showToast("Delivery cancelled", 2000);
-}
-function completeDelivery(elapsedSec) {
-  const { route } = activeDelivery;
-  const gold = elapsedSec <= route.par;
-  const prev = progress.deliveries[route.id];
-  const wasCount = Object.keys(progress.deliveries).length;
-  if (!prev || elapsedSec < prev.best) {
-    progress.deliveries[route.id] = { best: Number(elapsedSec.toFixed(1)), gold: gold || Boolean(prev?.gold) };
-    saveProgress();
-  }
-  const nowCount = Object.keys(progress.deliveries).length;
-  syncProgressHud();
-  if (chartReady) { drawnCount = -1; refreshChart(); }
-  const dest = postboxes[route.to];
-  spawnBurst(new T.Vector3(dest.x, dest.y + 1, dest.z), gold ? 0xffd659 : 0x7ef2d4, 24);
-  sfx.mailDone(gold);
-  cancelDelivery(true);
-  const badge = gold ? "★ GOLD" : "✓ Delivered";
-  if (wasCount < 2 && nowCount >= 2) {
-    showToast(`${badge} (${elapsedSec.toFixed(1)}s)  ·  Gale Dash unlocked! Press Shift while gliding`, 5200);
-  } else {
-    showToast(`${route.title}: ${badge} in ${elapsedSec.toFixed(1)}s  (Par ${route.par}s)`, 4000);
-  }
-}
-function routeAtPostbox(boxId) {
-  const matching = mailRoutes.filter(r => r.from === boxId);
-  if (!matching.length) return null;
-  return matching.find(r => !progress.deliveries[r.id]) || matching[0];
-}
-function updateGameplay(now, dt) {
-  updateFeathers(now);
-  updateSparkles(dt);
-  const t = now * 0.002;
-  // Glider Shrine pickup
-  if (!progress.glider) {
-    shrineKite.rotation.y = t * 0.7;
-    shrineKite.position.y = 1.55 + sin(t * 1.4) * 0.18;
-    if (hypot(p.x - gliderSite.x, p.z - gliderSite.z) < 2.2 && Math.abs(p.y - gliderSite.y) < 2.4) {
-      progress.glider = true;
-      shrineKite.visible = false;
-      shrineBeam.visible = false;
-      saveProgress();
-      syncProgressHud();
-      sfx.discover();
-      spawnBurst(new T.Vector3(gliderSite.x, gliderSite.y + 1.4, gliderSite.z), 0xffc845, 22);
-      showToast("Leaf Glider unlocked! Hold Space in midair to soar", 4800);
-    }
-  }
-  // Animate swirling Wind Updrafts
-  for (const u of updrafts) {
-    u.g.visible = u.active;
-    if (!u.active) continue;
-    for (let i = 0; i < u.rings.length; i++) {
-      const cycle = ((now * 0.00055 + i * 0.25) % 1);
-      u.rings[i].position.y = cycle * u.h;
-      u.rings[i].rotation.z = now * 0.0025 + i;
-      const sc = 0.65 + 0.5 * sin(cycle * pi);
-      u.rings[i].scale.setScalar(sc);
-    }
-  }
-  // Aerial Wind Chime Ring Trials
-  for (const c of chimes) {
-    c.ring.rotation.y = t * 0.45;
-    if (!c.done && hypot(p.x - c.x, p.z - c.z) < 2.45 && Math.abs(p.y + 0.9 - c.y) < 2.45) {
-      c.done = true;
-      c.ring.material = chimeDoneMat;
-      c.rewardUpdraft.active = true;
-      if (!progress.chimes.includes(c.id)) {
-        progress.chimes.push(c.id);
-        saveProgress();
-      }
-      stamina.current = stamina.max;
-      dashReady = true;
-      sfx.chime(progress.chimes.length);
-      sfx.chime(progress.chimes.length + 2);
-      spawnBurst(c.ring.position, 0x7ef2d4, 20);
-      showToast(`${c.name} awakened! Updraft opened`, 3800);
-    }
-  }
-  // Postbox flags & active delivery timer/completion
-  for (const box of Object.values(postboxes)) {
-    const r = routeAtPostbox(box.id);
-    const available = Boolean(r && (!activeDelivery || activeDelivery.route.id !== r.id));
-    box.flag.rotation.x = T.MathUtils.damp(box.flag.rotation.x, available ? 0 : 1.35, 10, dt);
-  }
-  if (activeDelivery) {
-    const elapsedSec = (now - activeDelivery.startTime) / 1000;
-    const timerEl = byId("delTimer");
-    timerEl.textContent = elapsedSec.toFixed(1) + "s";
-    timerEl.classList.toggle("warn", elapsedSec > activeDelivery.route.par);
-    beaconRing.position.y = 2.2 + sin(t * 2) * 0.45;
-    beaconRing.rotation.z = t;
-    const dest = postboxes[activeDelivery.route.to];
-    if (hypot(p.x - dest.x, p.z - dest.z) < 2.8 && Math.abs(p.y - dest.y) < 3.0) {
-      completeDelivery(elapsedSec);
-    }
-  }
-}
-syncProgressHud();
-
 // Progress belongs to this browser. Keep a separate record of ink the
 // player has seen so discoveries survive a reload before opening the map.
 // Keep the old layout's discoveries separate from this island.
@@ -3595,8 +3060,6 @@ function discover(id,text){
   if(known.has(id))return;
   known.add(id);
   saveJournal();
-  sfx.discover();
-  spawnBurst(p,0xffd659,14);
   byId("mapButton").classList.add("fresh");
   const notice=byId("discovery");
   notice.textContent=text+"  ·  "+label(bindings.Map)+" to view";
@@ -3607,17 +3070,6 @@ function discover(id,text){
 const sketchPrompt=byId("sketchPrompt");
 function nearbySketch(){
   if(!ground&&!swimming)return;
-  // Postbox mail jobs take priority when standing right beside a postbox.
-  for(const pb of Object.values(postboxes)){
-    if(ground && Math.abs(p.y-pb.y)<1.4 && hypot(p.x-pb.x,p.z-pb.z)<2.7){
-      const route=routeAtPostbox(pb.id);
-      if(route && (!activeDelivery || activeDelivery.route.id!==route.id)){
-        const prev=progress.deliveries[route.id];
-        const tag=prev ? ` (Best ${prev.best}s)` : ` (Par ${route.par}s)`;
-        return {id:"mail:"+route.id,name:route.title+tag,action:"Deliver",route};
-      }
-    }
-  }
   // A survey takes priority when a landmark shares its summit.
   for(const [id,name,x,z,y] of overlooks){
     if(!known.has(id)&&ground&&Math.abs(p.y-y)<.74&&hypot(p.x-x,p.z-z)<2.75)
@@ -3636,7 +3088,6 @@ function nearbySketch(){
 function sketchNearby(){
   const entry=nearbySketch();
   if(!entry)return;
-  if(entry.action==="Deliver"){startDelivery(entry.route);return;}
   const {id,name,action}=entry;
   if(action==="Survey"){
     // West Spire's flag and sight occupy the same spot.
@@ -4158,11 +3609,6 @@ function drawChart(found){
     mapStroke("M-4 0Q0-4 4 0Q0 4-4 0Z",mapInk,mapInk,1.0,0.85);
     words("Start",12,4,"italic bold 19px "+cartoSerif,russet,"left",3);
   });
-  // Hand-written courier ledger in the bottom margin of the field chart
-  const delDone=Object.keys(progress.deliveries).length;
-  const delGold=Object.values(progress.deliveries).filter(d=>d.gold).length;
-  const ledger=`Feathers ${progress.feathers.length}/${feathers.length}  ·  Mail ${delDone}/${mailRoutes.length}${delGold?" (★"+delGold+")":""}${progress.glider?"  ·  Leaf Glider":""}`;
-  words(ledger,600,906,"italic 16px "+cartoSerif,mapInkSoft,"center",2);
   for(const x of [300,600,900]){
     const fold=pen.createLinearGradient(x-14,0,x+16,0);
     fold.addColorStop(0,"#63451b00");fold.addColorStop(.47,"#63451b1a");fold.addColorStop(.5,"#fffde469");fold.addColorStop(1,"#fffde400");
@@ -4203,20 +3649,10 @@ byId("resetProgress").onclick=()=>{
 byId("cancelReset").onclick=()=>resetDialog.close();
 byId("confirmReset").onclick=()=>{
   let persisted=true;
-  try{localStorage.removeItem(journalKey);localStorage.removeItem(progressKey)}catch{persisted=false}
+  try{localStorage.removeItem(journalKey)}catch{persisted=false}
   known.clear();
   inked.clear();
   crossing.clear();
-  progress.feathers=[];
-  progress.glider=false;
-  progress.deliveries={};
-  progress.chimes=[];
-  cancelDelivery(true);
-  for(const f of feathers)f.g.visible=true;
-  shrineKite.visible=shrineBeam.visible=true;
-  for(const c of chimes){c.done=false;c.ring.material=chimeMat;c.rewardUpdraft.active=false;}
-  syncProgressHud();
-  stamina.current=stamina.max;
   clearTimeout(noticeTimer);
   byId("discovery").hidden=true;
   mapButton.classList.remove("fresh");
@@ -4247,7 +3683,6 @@ function refreshChart(){
 }
 function openMap(){
   if(reading||panel.open)return;
-  sfx.map();
   reading=true;
   clearInput();
   byId("discovery").hidden=true;
@@ -4457,7 +3892,6 @@ function frame(now) {
     lag -= 1 / 120;
   }
   survey(now);
-  updateGameplay(now, elapsed);
   animateWater(elapsed);
   animateAtmosphere(now);
   showStamina();
