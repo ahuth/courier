@@ -2882,8 +2882,8 @@ let yaw = 0,
   buffer = 0,
   long = false,
   step = 0;
-const diveDrop=3,slideDuration=.44;
-let takeoff=null,slide=0,divePose=0,sprintAir=false,squash=1,fovNow=57,mantle=null;
+const diveDrop=3,slideDuration=.56;
+let takeoff=null,slide=0,divePose=0,squash=1,fovNow=57,mantle=null;
 function clearDive(){
   takeoff=null;
   slide=divePose=0;
@@ -2916,7 +2916,7 @@ function reset(home) {
   v.setScalar(0);
   ground = true;
   jumps = buffer = 0;
-  long = sprintAir = false;
+  long = false;
   squash = 1;
   pose.scale.setScalar(1);
 }
@@ -2975,7 +2975,7 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Jump while sprinting to long jump, and jump during a belly-slide to slide-hop. Hold Sprint along any sheer wall to wall run, then jump to kick off with momentum. Sprinting and diving share stamina. Press Respawn for last ledge, or Shift + Respawn for Start.";
+    : "Jump while sprinting to long jump. Jump off walls while sliding, or pull up near the top of a ledge. Hold Sprint along any sheer wall to wall run. Sprinting and diving share stamina. Press Respawn for last ledge, or Shift + Respawn for Start.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
   byId("mapKey").textContent=label(bindings.Map);
@@ -3012,7 +3012,7 @@ byId("settings").onclick = settings;
 byId("done").onclick = () => panel.close();
 panel.onclose = () => { listening = null; clearInput(); byId("settings").blur(); };
 const keyCode = e => e.code.replace(/^Shift(Left|Right)$/, "Shift");
-function jump() { buffer = 0.16; }
+function jump() { buffer = 0.13; }
 onkeydown = (e) => {
   const code = keyCode(e);
   if (resetDialog.open) return;
@@ -3107,18 +3107,9 @@ function move(dt) {
     dz = (b * cos(yaw) - a * sin(yaw)) / len;
   if(slide>0){
     if(buffer>0){
-      // Slide-hop: pop out of a belly-slide with preserved forward momentum.
-      const spd=Math.max(15.4,hypot(v.x,v.z)*1.08);
-      const dirX=a || b ? dx : (hypot(v.x,v.z)>.1 ? v.x/hypot(v.x,v.z) : -sin(facing));
-      const dirZ=a || b ? dz : (hypot(v.x,v.z)>.1 ? v.z/hypot(v.x,v.z) : -cos(facing));
-      slide=buffer=grace=0;
-      ground=false;
-      jumps=1;
-      long=sprintAir=true;
-      takeoff=p.y;
-      v.set(dirX*spd,11.4,dirZ*spd);
-      squash=1.22;
-      burst(p.x,p.y,p.z,6,2.4,1.6,.14,.32);
+      // The interrupt gets the fox up, without also spending a jump.
+      slide=buffer=0;
+      v.x=v.z=0;
     }else slide=Math.max(0,slide-dt);
   }
   if (cameraMode === "strafe") {
@@ -3149,17 +3140,14 @@ function move(dt) {
       arms[i].rotation.x=-1.1*(1-u);
       legs[i].position.y=.245+.16*(1-u);
     }
-    const carry=sprint && !winded ? 15.4 : 10.2;
     if(u>.45 && buffer>0){
-      // Allow a snappy vault-hop right off the top of the ledge.
       p.set(mantle.ex,mantle.ey,mantle.ez);
       mantle=null;
       buffer=grace=0;
       ground=false;
       jumps=1;
       long=false;
-      sprintAir=Boolean(sprint && !winded);
-      v.set(dx*carry,11.2,dz*carry);
+      v.set(dx*9.5,11,dz*9.5);
       squash=1.18;
       burst(p.x,p.y,p.z,5,1.8,1.2,.13,.28);
     }else if(u>=1){
@@ -3168,7 +3156,7 @@ function move(dt) {
       ground=true;
       jumps=0;
       long=false;
-      v.set(dx*4.5,0,dz*4.5);
+      v.setScalar(0);
       squash=.88;
       burst(p.x,p.y,p.z,4,1.3,.8,.11,.24);
     }
@@ -3203,7 +3191,7 @@ function move(dt) {
     burst(p.x-nx*.2,ly,p.z-nz*.2,4,1.2,.9,.11,.24);
     return true;
   }
-  grace = ground ? 0.13 : grace - dt;
+  grace = ground ? 0.098 : grace - dt;
   kickTime = Math.max(0,kickTime-dt);
   const pushingContact = contact && (dx*contact.nx + dz*contact.nz < -0.18 || v.x*contact.nx + v.z*contact.nz < -0.5);
   const contactRise = contact ? heightAt(contact.surface,p.x,p.z)-p.y : Infinity;
@@ -3216,17 +3204,13 @@ function move(dt) {
     contact.nx*lastKick.nx + contact.nz*lastKick.nz < 0.5);
   if (buffer > 0 && canKick) {
     lastKick=contact;
-    // Preserve part of wall-run / lateral tangent speed for fluid chains.
-    const tx=-contact.nz, tz=contact.nx;
-    const tang=T.MathUtils.clamp((v.x*tx+v.z*tz)*0.55,-9.5,9.5);
-    v.set(contact.nx*11.2+tx*tang,12.0,contact.nz*11.2+tz*tang);
-    facing=Math.atan2(-v.x,-v.z);
+    v.set(contact.nx*10.8,11.6,contact.nz*10.8);
+    facing=Math.atan2(-contact.nx,-contact.nz);
     fox.rotation.y=facing;
-    kickTime=.11;
+    kickTime=.16;
     buffer=grace=0;
     jumps=Math.max(1,jumps);
     long=false;
-    sprintAir=Boolean(sprint && !winded);
     squash=1.2;
     burst(p.x,p.y+.6,p.z,5,2.0,1.4,.13,.3);
     contact=null;
@@ -3238,15 +3222,14 @@ function move(dt) {
     takeoff=null;
     if (first && sprint) {
       takeoff=p.y;
-      long = sprintAir = true;
-      v.x = 16.0 * longJumpRange * (a || b ? dx : -sin(facing));
-      v.z = 16.0 * longJumpRange * (a || b ? dz : -cos(facing));
-      v.y = 9.8;
+      long = true;
+      v.x = 15.5 * longJumpRange * (a || b ? dx : -sin(facing));
+      v.z = 15.5 * longJumpRange * (a || b ? dz : -cos(facing));
+      v.y = 9.6;
       squash=1.24;
       burst(p.x,p.y,p.z,6,2.4,1.3,.14,.32);
     } else {
-      v.y = first ? 11.2 : 10.5;
-      if(first) sprintAir = Boolean(sprint && !winded);
+      v.y = first ? 11 : 10.2;
       squash=first ? 1.18 : 1.16;
       burst(p.x,p.y,p.z,first ? 4 : 6,first ? 1.5 : 2.1,first ? 1.0 : .7,.12,.28);
     }
@@ -3256,13 +3239,12 @@ function move(dt) {
   if(stamina.current<=0)winded=true;
   if(stamina.current>=stamina.max*.25)winded=false;
   const running=ground && sprint && !winded && !slide && (a || b);
-  if(running)sprintAir=true;
   const startX=p.x,startZ=p.z;
-  const speed = running ? 15.4 : long ? 10.2 * longJumpRange : (!ground && sprintAir && sprint && !winded) ? 15.4 : 10.2;
+  const speed = running ? 14.25 : 9.5 * (long ? longJumpRange : 1);
   const ax = (slide ? 0 : dx * speed) - v.x,
     az = (slide ? 0 : dz * speed) - v.z;
   const slippery=ground && wetRocks.some(o=>o.y===p.y && clearance(p.x,p.z,o)>-.17);
-  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 7 : slippery ? 17 : ground ? (a || b ? 85 : 165) : long ? 8.5 * longJumpRange : a || b ? 40 : 22;
+  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 5 : slippery ? 17 : ground ? (a || b ? 63 : 94) : long ? 8 * longJumpRange : a || b ? 33 : 13;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
@@ -3357,10 +3339,6 @@ function move(dt) {
       squash=T.MathUtils.clamp(1+fallSpeed*.016,.76,.94);
       burst(p.x,y,p.z,fallSpeed<-14 ? 7 : 4,fallSpeed<-14 ? 2.4 : 1.5,.9,.13,.3);
     }
-    if(!wasGround && !diving && !(a || b) && !wetRocks.some(o=>o.y===y && clearance(p.x,p.z,o)>-.17)){
-      // Stick the landing cleanly when keys are released on dry platforms.
-      v.x*=.45; v.z*=.45;
-    }
     if(diving && !hit && hypot(v.x,v.z)>1){
       slide=slideDuration;
       takeoff=null;
@@ -3375,7 +3353,6 @@ function move(dt) {
     v.y = 0;
     jumps = 0;
     long = false;
-    if(!running) sprintAir = false;
     if (y >= -2.85 && !unstable.some(({surface})=>surface.y===y) && floor(p.x, p.z, -0.65, p.y+2) === y) safe.copy(p);
   }
   if (!ground && p.y<=waterline() && v.y<=0 && y<waterline()){
