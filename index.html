@@ -289,7 +289,7 @@ function ball(x, y, z, w, h, d, c, p, detail = 0) {
 // The handcrafted routes retain their own local coordinates and jump distances.
 const origin={
   meadow:[0,0,48], quay:[0,0,82], wood:[-67,0,61], shrine:[-81,0,6],
-  mount:[6,36,-3], lake:[-61,0,-48], heath:[61,0,-54], coast:[84,0,16]
+  mount:[6,22,-53], lake:[-61,0,-48], heath:[61,0,-54], coast:[84,0,16]
 };
 // Circular seabed under the shallows so no square edge ever shows through clear water.
 cyl(0, -13, 0, 380, 380, 1, 0x2c6c7c, 48);
@@ -1808,6 +1808,11 @@ function creek(z){
   const t=T.MathUtils.clamp((z+98)/60,0,1);
   return {x:-97-55*t+5*sin(t*4*pi),level:2.78-6.8*t,width:2.4+.48*cos(t*6*pi)};
 }
+// A shallow millstream narrows at the west gate, under the orchard bridge.
+function millstream(z){
+  return {x:-41+5*sin((z-86)*.092),level:2.5-6.55*ease(z,86,106)+4*(1-ease(z,-53,24)),
+    width:3+1.9*ease(z,86,103)+5*(1-ease(z,-45,-32))};
+}
 function relief(x,z){
   const ripple=sin(x*.087+z*.043)*cos(z*.092)+.4*sin(z*.18-x*.12);
   const coast=1-Math.pow((Math.abs(x)/148)**3+(Math.abs(z+4)/124)**3,1/3);
@@ -1817,9 +1822,9 @@ function relief(x,z){
     +7*mound(-67,27,22,32)+7*mound(64,48,26,23)
     +14*mound(-78,-48,25,18)+14*mound(57,-76,34,16)
     +8*mound(87,-28,16,34)+7*mound(-52,89,19,18);
-  const saddle=hypot(Math.max(0,Math.abs(x-3)-31),Math.max(0,Math.abs(z+43)-16));
+  const saddle=hypot(Math.max(0,Math.abs(x-3)-31),Math.max(0,Math.abs(z+93)-16));
   const fold=sin(.17*x+.05*z)*3+cos(.19*z-.07*x)*2;
-  h=mix(h,38.7+.8*ripple,1-ease(saddle+2*ripple+fold,5,55));
+  h=mix(h,24.7+.8*ripple,1-ease(saddle+2*ripple+fold,5,42));
   // Blend down to the walk-in approaches and leave the ravines open.
   function apron(cx,cz,w,d,level,span){
     const gap=hypot(Math.max(0,Math.abs(x-cx)-w),Math.max(0,Math.abs(z-cz)-d));
@@ -1851,6 +1856,13 @@ function relief(x,z){
   // The post road cuts a low pass through the ridge west of Start.
   const road=ease(-x,11,30)*(1-ease(-x,75,87))*(1-ease(Math.abs(z-86),3,15));
   h=mix(h,1.3+2.2*sin((x+83)*pi/70),road);
+  if(z>=-56 && z<=106){
+    const stream=millstream(z),bank=Math.abs(x-stream.x)-stream.width;
+    const bed=stream.level+Math.max(-.6,Math.min(.8,bank*.48));
+    h=mix(h,bed,(1-ease(bank,1,8))*ease(z,-56,-47));
+  }
+  for(const xBank of [-52,-30])apron(xBank,86,1,2,3.42,4);
+  apron(0,89,24,12,-.12,5);
   return Math.max(-13,h);
 }
 const extent=168,spacing=2,stride=extent*2/spacing+1;
@@ -1889,8 +1901,8 @@ function coloredSurface(vertices,colors){
 }
 coloredSurface(groundVertices,groundColors);
 const current=[],currentColors=[];
-for(let z=-98;z< -38;z+=2){
-  const a=creek(z),b=creek(z+2);
+for(const [stream,start,end] of [[creek,-98,-38],[millstream,-50,106]])for(let z=start;z<end;z+=2){
+  const a=stream(z),b=stream(z+2);
   for(const side of [-1,1]){
     const u=a.x+side*(a.width+.7),v=b.x+side*(b.width+.7);
     for(const point of [[a.x,a.level,z],[b.x,b.level,z+2],[u,a.level,z],
@@ -1914,7 +1926,7 @@ terrain=(x,z)=>{
 // Low passes between the ridgelines, marked with worn, winding tracks.
 const routes=[
   [[0,104],[1,96],[5,86],[-1,75],[1,68]],
-  [[2,90],[-12,87],[-30,86],[-55,86],[-75,86],[-90,86]],
+  [[2,90],[-12,89],[-22,89],[-30,86],[-55,86],[-75,86],[-90,86]],
   [[-17,106],[-33,99],[-50,102],[-69,97],[-88,90]],
   [[-16,64],[-39,70],[-53,66],[-70,74],[-89,85]],
   [[-106,74],[-100,55],[-110,36],[-115,18]],
@@ -1925,6 +1937,8 @@ const routes=[
   [[37,45],[32,21],[41,5],[36,-14],[24,-22]],
   [[102,9],[113,-19],[105,-48],[114,-65],[112,-84]],
   [[77,-106],[63,-101],[42,-88],[28,-72],[20,-51]],
+  [[20,89],[35,85],[39,68],[37,45]],
+  [[-10,1],[-26,-21],[-38,-44],[-27,-64],[-29,-92]],
   [[22,106],[44,89],[59,86],[83,69],[100,50],[119,45]]
 ];
 const tracks=[],trackColors=[],trailPoints=[];
@@ -1955,14 +1969,16 @@ for(const route of routes){
 }
 coloredSurface(tracks,trackColors).material.side=T.DoubleSide;
 function openGround(x,z){
+  if(Math.abs(x)<33&&z>74&&z<102)return false;
   const h=terrain(x,z);
+  if(z>=-50&&z<=106&&Math.abs(x-millstream(z).x)<5)return false;
   if(z>=-98&&z<=-38&&Math.abs(x-creek(z).x)<5)return false;
   return h>.2 && floor(x,z,1)===h && !trailPoints.some(q=>Math.abs(x-q.x)<2.5&&Math.abs(z-q.z)<2.5);
 }
 // Basalt buttresses break up the steeper faces between the switchbacks.
 for(let i=0;i<55;i++){
   const a=i*2.4,r=44+rand()*14;
-  const x=3+1.26*r*cos(a),z=-43+r*sin(a);
+  const x=3+1.26*r*cos(a),z=-93+r*sin(a);
   const y=terrain(x,z);
   if(y<8||y>34||!openGround(x,z))continue;
   const size=2+rand()*2.3;
@@ -1988,6 +2004,7 @@ const blades=[],bladeColors=[];
 for(let i=0;i<19000;i++){
   const x=rand()*286-143,z=rand()*242-121,y=terrain(x,z);
   if(y<0||y>36||floor(x,z)!==y)continue;
+  if(z>=-50&&z<=106&&Math.abs(x-millstream(z).x)<5)continue;
   if(z>=-98&&z<=-38&&Math.abs(x-creek(z).x)<3)continue;
   if(trailGrid.has(trailKey(x,z)))continue;
   const h=.17+rand()*.49;
@@ -2155,6 +2172,82 @@ function animateAtmosphere(now) {
   }
 }
 
+// Planked crossing on the west road and apple rows north of the lane.
+for(let i=0;i<22;i++){
+  const x=-51.5+i;
+  const y=3.45+.35*sin(i*pi/21);
+  box(x,y-.14,86,.99,.28,4.6,i%2?0xa6673e:0xb87d53);
+  footprint(x,86,y,1,4.6,true);
+  for(const side of [-1,1]){
+    if(i%3===0)cyl(x,y-.6,86+side*2.2,.13,.19,3.6,timber,7);
+    box(x,y+.93,86+side*2.2,1.04,.13,.14,timber);
+  }
+}
+for(let i=0;i<5;i++)for(let j=0;j<3;j++){
+  const x=-57-4.4*i,z=72+3.7*j,y=terrain(x,z);
+  if(!openGround(x,z))continue;
+  cyl(x,y+1.32,z,.19,.34,2.7,timber,7);
+  ball(x,y+3,z,1.92,1.85,1.84,(i+j)%2?0x639137:0x899f36);
+  for(let k=0;k<7;k++)ball(x+1.55*sin(k*2.7),y+2.68+.58*cos(k*4),z+1.55*cos(k*2.7),.23,.25,.23,0xd54b29);
+}
+for(let i=0;i<11;i++)for(let j=0;j<13;j++){
+  const x=-32+i*1.35,z=50+j*1.5,y=terrain(x,z);
+  if(!openGround(x,z))continue;
+  ball(x,y+.31,z,.49,.51,.82,i%3?0xe9b13c:0xadc042);
+}
+
+// The upper market shares the quay's masonry and opens onto four roads.
+quay(0,89,48,24);
+for(const args of [
+  [-19,80,7,6,5.2,0xf6b469,slate],[-10,80,7,6,4.2,cream,tile],
+  [10,80,7,6,6,0xffd687,pine],[19,80,7,6,3.5,cream,tile],
+  [-19,96,7,6,4.6,cream,pine],[-10,97,6,6,6,0xec9c73,slate],
+  [11,97,7,6,4,cream,tile],[20,96,6,6,6,0xffca73,slate],
+  [-28,94,6,5,3,0xffce93,tile],[28,94,6,5,4,cream,pine]
+])cottage(...args);
+// Inlaid borders and alternating stone courses leave the lanes clear.
+for(let i=-11;i<=11;i++)for(let j=-5;j<=5;j++){
+  const tone=[0xe1c59e,0xedd2a8,0xe6ccab,0xdabe9a][(i*i+3*j*j+i+100)%4];
+  box(i*2+(j%2)*.35,.018,89+j*2,1.98,.025,1.98,tone);
+}
+for(const x of [-10,10,-19,19]){
+  const cloth=x===10?pine:x===-10?tile:x<0?0xe29a31:slate;
+  for(const side of [-1,1])cyl(x+side*2,1.5,85.8,.065,.1,3,timber,7);
+  for(let i=-4;i<=4;i++){
+    const c=i%2?cream:cloth;
+    box(x+i*.52,3.22,84.5,.52,.13,3.3,c).rotation.x=.21;
+    box(x+i*.52,2.76,86.1,.52,.34,.1,c);
+  }
+  footprint(x,86,.9,4,1);
+  box(x,.45,86,4,.9,1,timber);
+  box(x,.91,86,4.2,.1,1.1,0xbb8045);
+  for(let i=-3;i<=3;i++)for(let j=-1;j<=1;j++)
+    ball(x+i*.47,1.12,86+j*.29,.23,.21,.2,[0xe76934,0xffc349,0xa5b947][Math.floor((i+3)/3)]);
+}
+// A spring and a gilt finial mark the post road.
+const springX=-3.8;
+footprint(springX,86,.76,3.6,3.6);
+cyl(springX,.38,86,2,2.2,.76,0x998a80,12);
+cyl(springX,.78,86,1.8,1.8,.06,0x45bec2,12);
+cyl(springX,1.6,86,.3,.5,1.7,0xe7ceaa);
+cyl(springX,2.36,86,1.1,.43,.4,0xc6ad90);
+ball(springX,2.9,86,.42,.44,.42,0xffbc44);
+for(let i=0;i<8;i++){
+  const a=i*pi/4;
+  cyl(springX+cos(a),1.6,86+sin(a),.055,.1,1.6,0x85e8ee,6);
+}
+for(const z of [82,93]){
+  for(const x of [-6,6]){
+    cyl(x,2.8,z,.08,.14,5.6,timber);
+    ball(x,5.65,z,.2,.22,.2,0xffbf47);
+  }
+  for(let i=-10;i<=10;i++){
+    const y=4.45+i*i*.011;
+    box(i*.57,y,z,.59,.046,.06,timber).rotation.z=i*.038;
+    cyl(i*.57,y-.32,z,.29,0,.63,[tile,cream,pine,0xffb531][(i+12)%4],4).rotation.y=pi/4;
+  }
+}
+
 // Open approaches and unconstrained finishes. Only contact with a seal matters.
 const goals=[], rides=[], fragile=[];
 function finish(name,x,y,z,area){
@@ -2220,12 +2313,23 @@ for(const [i,x] of spans.entries()){
   if(i===6)for(const u of [102.5,107])
     fragile.push({...shelf(u,y-.2,z,2.4,2.5,0xc47d53,true),age:0});
 }
+// Remains of the header tank frame the end of the aqueduct.
+for(const x of [105,110,115]){
+  pier(x,17,61,1.6,1.8,masonry);
+  box(x,16.6,61,2.1,.54,2.2,coping);
+}
+for(const x of [107.5,112.5]){
+  for(let j=0;j<10;j++){
+    const a=pi*(j+.5)/10;
+    box(x+2.5*cos(a),14+2.5*sin(a),61,.83,1,1.6,j%2?masonry:coping).rotation.z=a-pi/2;
+  }
+}
 pennant(29,3,64);
 finish("The Old Aqueduct",112,9,65,
   (x,y,z)=>x>26 && x<116 && Math.abs(z-65)<5);
 
 // Weathered mossy cairns with amber stones subtly hint at the western woods.
-const forestCairns=[[-14,88],[-44,88],[-74,88]];
+const forestCairns=[[-24,88],[-52,89],[-74,88]];
 for(const [x,z] of forestCairns){
   const y=terrain(x,z);
   ball(x,y+.35,z,.68,.42,.62,0x857f7a);
@@ -2285,12 +2389,20 @@ finish("Windmill Ridge",64,chuteY-2,35,
 const pit=floor(84,-39);
 for(const [x,z,h,w,d] of [[79,-34,6,6,7],[89,-37,10,6,11],[79,-42,15,6,9],
   [89,-46,20,6,7],[79,-50,24,6,7],[85,-54,27,6,5]]){
-  pier(x,pit+h,z,w,d,0x766b66);
-  for(let j=1;j<h;j+=3)box(x,pit+j,z,w+.06,.35,d+.06,0xa08269);
+  pier(x,pit+h,z,w,d,0xb35836);
+  for(let j=1;j<h;j+=3)box(x,pit+j,z,w+.06,.48,d+.06,0xe49955);
 }
 for(const [x,z,h] of [[82,-34,2.5],[86,-36,5],[82,-38,7.5],[86,-40,10],[82,-42,12.5],
   [86,-44,15],[82,-46,17.5],[86,-48,20],[82,-50,22.5]])
   shelf(x,pit+h,z,2.5,2.6,timber);
+// Water spills down the outside of the red sandstone cuts.
+for(const [x,z,h] of [[89,-31.42,10],[75.92,-42,15],[89,-42.41,20]]){
+  for(let i=-2;i<=2;i++){
+    const y=terrain(x,z),height=pit+h-y;
+    box(x+i*.24,y+height/2,z,.26,height,.24,i%2?0x46c8c3:0x91e5da);
+    ball(x+i*.35,y+.14,z,.6,.36,.65,0xe7f9df);
+  }
+}
 pennant(87,pit+27,-55);
 finish("The Quarry",85,pit+27,-54,
   (x,y,z)=>x>74 && x<94 && z< -29 && z> -59);
@@ -2332,16 +2444,16 @@ finish("The Lighthouse",146,beaconY+8.2,-5.5,
   (x,y,z)=>hypot(x-146,z+3)<18);
 // A broken snow shelf winds up the west face. Each rise fits a double jump.
 const snowSteps=[
-  [-29,-42,44.8],[-34,-40,47.8],[-30,-37,50.7],[-32,-34,53.5],
-  [-30,-31,56.4],[-28,-33,59.3],[-29,-37,62.3],[-27,-40,65.3],
-  [-24,-41,68.3]
-];
+  [-35,-39,8.8],[-40,-37,11.8],[-36,-34,14.7],[-38,-31,17.5],
+  [-36,-28,20.4],[-34,-30,23.3],[-35,-34,26.3],[-33,-37,29.3],
+  [-30,-38,32.3]
+].map(([x,z,y])=>[x+origin.mount[0],z+origin.mount[2],y+origin.mount[1]]);
 for(const [x,z,y] of snowSteps){
   shelf(x,y,z,3.1,2.7,0xe1f3ff);
   ball(x,y-.83,z,1.8,.82,1.54,0x756c80);
 }
-finish("The Summit",-22,36+summitY,-36,
-  (x,y,z)=>hypot(x+16,z+39)<26 && y>39);
+finish("The Summit",-22,22+summitY,-86,
+  (x,y,z)=>hypot(x+16,z+89)<26 && y>25);
 
 const unstable=[...rides,...fragile];
 let routeTime=0;
@@ -2394,6 +2506,45 @@ for (const [material, gs] of batches) {
   world.add(m);
 }
 batches.clear();
+// Shopkeepers stay behind their counters. Walkers follow clear stretches
+// of the market and docks, pausing at each end to look around.
+const residents=[];
+function villager(x,z,u,w,coat,kind){
+  const root=new T.Group(),body=new T.Group(),feet=[];
+  scene.add(root);root.add(body);
+  const furColor=[0xc17a47,0x958784,0xf3cdaa][kind];
+  ball(0,.8,0,.46,.59,.38,coat,body);
+  ball(0,1.51,0,.54,.47,.49,furColor,body,1);
+  for(const side of [-1,1]){
+    const ear=kind===1?.52:.22;
+    ball(side*.31,1.8+ear*.55,0,.17,ear,.14,furColor,body).rotation.z=-side*.21;
+    ball(side*.19,1.57,.43,.055,.083,.053,0x302830,body);
+    ball(side*.44,.8,.08,.13,.29,.15,furColor,body);
+    feet.push(ball(side*.2,.17,.04,.18,.19,.25,0x543125,root));
+  }
+  ball(0,1.4,.45,.23,.15,.15,cream,body);
+  ball(0,1.46,.59,.075,.06,.05,0x352c31,body);
+  cyl(0,1.16,0,.46,.4,.15,0xffc554,9,body);
+  residents.push({root,body,feet,x,z,u,w,length:hypot(u-x,w-z)});
+}
+for(const args of [[-19,85,-19,85,pine,0],[-10,85,-10,85,tile,1],[10,85,10,85,slate,2],[19,85,19,85,tile,0],
+  [-16,90,8,90,pine,1],[16,88,1,88,tile,0],[-5,93,-5,101,slate,2],
+  [4,99,4,85,0x864464,1],[-12,110,1,110,pine,0],[2,104,2,113,tile,2]])
+  villager(...args);
+function marketLife(t){
+  residents.forEach(({root,body,feet,x,z,u,w,length},i)=>{
+    const end=length/1.55,clock=(t+i*3.7)%(2*end+5),back=clock>end+2.5;
+    const time=back?clock-end-2.5:clock,walking=time<end;
+    const f=length?Math.min(1,time/end):0;
+    root.position.set(mix(x,u,back?1-f:f),.035,mix(z,w,back?1-f:f));
+    root.rotation.y=length?Math.atan2(u-x,w-z)+(back?pi:0):.24*sin(t+i);
+    const stride=walking?sin(time*9):0;
+    body.position.y=.025*sin(t*3+i)+.07*Math.abs(stride);
+    feet[0].position.z=.04+.21*stride;feet[1].position.z=.04-.21*stride;
+  });
+}
+marketLife(0);
+
 const fox = new T.Group();
 scene.add(fox);
 const fur = 0xea6d24,
@@ -2738,7 +2889,7 @@ function clearDive(){
   slide=divePose=0;
   tail.rotation.x=pose.rotation.x=pose.position.z=pose.position.y=0;
 }
-const homePoint=new T.Vector3(3,floor(3,90),90);
+const homePoint=new T.Vector3(0,floor(0,95),95);
 const safe=homePoint.clone();
 function reset(home) {
   clearDive();
@@ -3780,7 +3931,7 @@ function drawChart(found){
     [-76,32,"pine",.9],[-69,42,"pine",.85],[-22,64,"tree",.61],[31,58,"pine",1],
     [56,44,"pine",.71],[72,25,"pine",.8],[81,37,"pine",.63],
     [-108,-106,"pine",.9],[-110,-115,"pine",.8],[-73,-110,"pine",.8],[-68,-105,"pine",.8],
-    [-33,-24,"peak",.78],[-15,-29,"peak",.64],[11,-39,"peak",.8],[21,-45,"peak",.52],
+    [-33,-74,"peak",.78],[-15,-79,"peak",.64],[11,-89,"peak",.8],[21,-95,"peak",.52],
     [30,-25,"peak",.55],[116,-105,"peak",.54],[106,-110,"peak",.6],[86,-112,"peak",.47]
   ]){
     const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
@@ -3790,6 +3941,14 @@ function drawChart(found){
     const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
     return found.has(id)||(cell && charted(cell,found));
   }).map(([id])=>id));
+  pen.beginPath();
+  for(let z=-50;z<=106;z++){
+    const x=millstream(z).x;
+    const cell=geography[Math.round(Y(z)/2)*chartWidth+Math.round(X(x)/2)];
+    if(cell && (cell.start||charted(cell,found)))pen.lineTo(X(x),Y(z));
+    else pen.moveTo(X(x),Y(z));
+  }
+  pen.strokeStyle=blue;pen.lineWidth=3;pen.stroke();
   if(revealed.has("lake")){
     const line=new Path2D();
     for(let z=-98;z<=-38;z+=2)line.lineTo(X(creek(z).x),Y(z));
@@ -4182,6 +4341,7 @@ function frame(now) {
   }
   recordDiscoveries();
   animateWater(elapsed);
+  marketLife(routeTime);
   animateAtmosphere(now);
   showStamina();
   lightCaves();
