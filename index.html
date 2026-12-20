@@ -2247,7 +2247,8 @@ for(const [x,z,h,w,d] of [[79,-34,6,6,7],[89,-37,10,6,11],[79,-42,15,6,9],
   pier(x,pit+h,z,w,d,0x766b66);
   for(let j=1;j<h;j+=3)box(x,pit+j,z,w+.06,.35,d+.06,0xa08269);
 }
-for(const [x,z,h] of [[82,-36,3],[86,-40,7],[82,-44,12],[86,-47,17],[82,-50,22]])
+for(const [x,z,h] of [[82,-34,2.5],[86,-36,5],[82,-38,7.5],[86,-40,10],[82,-42,12.5],
+  [86,-44,15],[82,-46,17.5],[86,-48,20],[82,-50,22.5]])
   shelf(x,pit+h,z,2.5,2.6,timber);
 pennant(87,pit+27,-55);
 finish("The Quarry",85,pit+27,-54,
@@ -2288,6 +2289,16 @@ for(const [dx,dz,h] of [[2.3,1,2],[-.2,2.5,4],[-2.4,.3,6],[0,-2.5,8.2]])
   shelf(146+dx,beaconY+h,-3+dz,2.5,2.1,cream);
 finish("The Lighthouse",146,beaconY+8.2,-5.5,
   (x,y,z)=>hypot(x-146,z+3)<18);
+// A broken snow shelf winds up the west face. Each rise fits a double jump.
+const snowSteps=[
+  [-29,-42,44.8],[-34,-40,47.8],[-30,-37,50.7],[-32,-34,53.5],
+  [-30,-31,56.4],[-28,-33,59.3],[-29,-37,62.3],[-27,-40,65.3],
+  [-24,-41,68.3]
+];
+for(const [x,z,y] of snowSteps){
+  shelf(x,y,z,3.1,2.7,0xe1f3ff);
+  ball(x,y-.83,z,1.8,.82,1.54,0x756c80);
+}
 finish("The Summit",-22,36+summitY,-36,
   (x,y,z)=>hypot(x+16,z+39)<26 && y>39);
 
@@ -2464,7 +2475,7 @@ const paw = ball(.57,1.39,0,.115,.135,.12,ink,pose);
 paw.visible = false;
 const stamina={current:25,max:25};
 const energy=document.getElementById("energy");
-let climbing=false, climbPhase=0;
+let winded=false;
 function showStamina() {
   const fraction=stamina.current/stamina.max;
   energy.hidden=fraction>=1;
@@ -2520,15 +2531,15 @@ function wallEffects(dt) {
     d.puff.scale.setScalar(.12*Math.sin(pi*Math.max(0,d.life)/.38));
   }
 }
-// Swimming uses the climb stamina pool, spending it more slowly underwater.
+// Diving and sprinting share one stamina pool.
 let swimming=false, surfacing=false, diveLocked=false, stroke=0;
 const returnPath=[];
 const waterline=()=>waterLevel(p.x,p.z)-1.02;
 function enterWater(){
   clearDive();
   swimming=true;
-  ground=climbing=long=false;
-  contact=lastKick=pullUp=null;
+  ground=long=false;
+  contact=lastKick=null;
   kickTime=grace=buffer=jumps=brace=0;
   p.y=waterline();
   v.y=0;
@@ -2660,7 +2671,6 @@ let yaw = 0,
   buffer = 0,
   long = false,
   step = 0;
-let pullUp = null;
 const diveDrop=3,slideDuration=.56;
 let takeoff=null,slide=0,divePose=0;
 function clearDive(){
@@ -2676,9 +2686,8 @@ function reset(home) {
   returnPath.length=0;
   pose.position.y=0;
   shadow.visible=true;
-  climbing=false;
+  winded=false;
   stamina.current=stamina.max;
-  pullUp = null;
   if (home) {
     safe.copy(homePoint);
     yaw = 0;
@@ -2751,7 +2760,7 @@ function refresh() {
   }
   byId("notice").textContent = listening
     ? "Press a key to assign it. Shared keys swap actions. Esc cancels."
-    : "Jump while sprinting to long jump. Hold forward on walls to climb. In water, hold the sprint key to dive and release to rise. Jump at the surface to exit.";
+    : "Jump while sprinting to long jump. Jump off walls while sliding. Sprinting and diving use stamina. In water, hold the sprint key to dive and release to rise. Jump at the surface to exit.";
   byId("moveKeys").textContent = ["Forward","Left","Backward","Right"].map(k=>label(bindings[k])).join(" ");
   byId("jumpKey").textContent = label(bindings.Jump) + " / RMB";
   byId("mapKey").textContent=label(bindings.Map);
@@ -2873,7 +2882,6 @@ document.addEventListener("mousemove", (e) => {
 const down = (k) => Number(keys.has(bindings[k]));
 // Scale horizontal launch and steering together to preserve the long jump arc timing.
 const longJumpRange = 1.5;
-const latchHeight = 1.25;
 function move(dt) {
   yaw += (down("Look left") - down("Look right")) * dt * 2.3;
   const sprint = down("Sprint");
@@ -2907,7 +2915,6 @@ function move(dt) {
   const canKick = contact && (!lastKick ||
     contact.nx*lastKick.nx + contact.nz*lastKick.nz < 0.5);
   if (buffer > 0 && canKick) {
-    pullUp=null;
     lastKick=contact;
     v.set(contact.nx*10.8,11.6,contact.nz*10.8);
     facing=Math.atan2(-contact.nx,-contact.nz);
@@ -2918,7 +2925,6 @@ function move(dt) {
     long=false;
     contact=null;
   } else if (buffer > 0 && (grace > 0 || jumps < 2)) {
-    pullUp=null;
     const first = grace > 0;
     jumps = first ? 1 : 2;
     buffer = grace = 0;
@@ -2933,9 +2939,12 @@ function move(dt) {
     } else v.y = first ? 11 : 10.2;
   }
   buffer -= dt;
-  // Keep the grip fixed even if the camera orbits while hanging.
-  const gripping = climbing && contact && !kickTime && b<=0;
-  const speed = gripping ? 0 : ground && sprint ? 14.25 : 9.5 * (long ? longJumpRange : 1);
+  // Wait for a quarter tank before resuming a held sprint after exhaustion.
+  if(stamina.current<=0)winded=true;
+  if(stamina.current>=stamina.max*.25)winded=false;
+  const running=ground && sprint && !winded && !slide && (a || b);
+  const startX=p.x,startZ=p.z;
+  const speed = running ? 14.25 : 9.5 * (long ? longJumpRange : 1);
   const ax = (slide ? 0 : dx * speed) - v.x,
     az = (slide ? 0 : dz * speed) - v.z;
   const slippery=ground && wetRocks.some(o=>o.y===p.y && clearance(p.x,p.z,o)>-.17);
@@ -2948,7 +2957,7 @@ function move(dt) {
   // Keep contact at rest, but let outward input release immediately.
   let hit=null;
   function touch(o,nx,nz) {
-    if(o.trunk || (!o.edges && o.y-p.y<.55) || (!gripping && dx*nx+dz*nz>.18)) return;
+    if(o.trunk || (!o.edges && o.y-p.y<.55) || dx*nx+dz*nz>.18) return;
     if(!hit || v.x*nx+v.z*nz < v.x*hit.nx+v.z*hit.nz) hit={nx,nz,surface:o};
   }
   for (const o of obstacles) {
@@ -2981,62 +2990,15 @@ function move(dt) {
     }
   }
   v.y -= 30 * dt;
-  // Latch only after leaving the ground. Let an ordinary jump or a
-  // reachable second jump clear low walls before taking over.
-  const wasClimbing=climbing;
-  climbing=false;
-  if (!ground && hit?.surface.edges && !kickTime && !pullUp && stamina.current>0) {
-    const rise=heightAt(hit.surface,p.x,p.z)-p.y;
-    const apex=Math.max(0,v.y)**2/60;
-    const reachable=rise<=apex+.8 || (jumps===1 && v.y>=-1 && rise<=apex+2.45);
-    const below=Math.max(floor(p.x,p.z,.17,p.y+2),canopyHeight(p.x,p.z,p.y));
-    climbing=wasClimbing || (!reachable && p.y-below>=latchHeight && v.y<=3.8);
-  }
-  if(wasClimbing && !climbing && !kickTime && !pullUp && v.y<=3.8) v.y=Math.min(0,v.y);
-  if(climbing){
-    ground=false;
-    grace=0;
-    long=false;
-    v.y=b<0 ? 3.8 : 0;
-    if(b<0) climbPhase+=dt*11;
-    stamina.current=Math.max(0,stamina.current-42*dt);
-  }
   contact = !ground && !kickTime ? hit : null;
-  // Keep the normal jump arc and horizontal momentum when we can clear
-  // the lip. Only assist a near miss with a short upward pull.
-  if (contact?.surface.edges) {
+  // Don't turn a jump that can clear the lip into a wall kick.
+  if(contact?.surface.edges){
     const {surface,nx,nz}=contact;
-    const lip=heightAt(surface,p.x,p.z);
-    const rise=lip-p.y;
+    const rise=heightAt(surface,p.x,p.z)-p.y;
     const apex=Math.max(0,v.y)**2/60;
-    const pushing=climbing ? b<0 : dx*nx+dz*nz < -.15 || v.x*nx+v.z*nz < -.5;
-    if (rise<=apex+.8 && (pushing || pullUp || v.y>0)) {
-      if (!pullUp && pushing && (climbing || (v.y<=2 && rise>apex)) && rise<=.8) {
-        const x=p.x-nx*.65, z=p.z-nz*.65;
-        if (clearance(x,z,surface)>.05 && floor(x,z,.28,lip+2)<=heightAt(surface,x,z)+.17 &&
-            !walls.some(w=>w.y>lip && dist(x,z,w)<w.r+.28) &&
-            !overheads.some(o=>lip<o.bottom && lip+2>o.bottom && clearance(x,z,o)>-.28)) {
-          climbing=false;
-          pullUp={nx,nz,time:.32};
-          v.y=Math.sqrt(60*(rise+.09));
-          long=false;
-        }
-      }
-      if (pullUp || rise<=apex || v.y>0) contact=null;
-    }
-    // While rising toward a reachable roof, leave the second jump available.
-    if (!climbing && (rise<.55 || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45)))
+    const pushing=dx*nx+dz*nz<-.15 || v.x*nx+v.z*nz<-.5;
+    if(rise<.55 || rise<=apex || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45))
       contact=null;
-  }
-  if (pullUp) {
-    const {nx,nz}=pullUp;
-    pullUp.time-=dt;
-    if (pullUp.time<=0 || dx*nx+dz*nz>.2) pullUp=null;
-    else {
-      const assist=Math.max(0,5+v.x*nx+v.z*nz);
-      v.x-=nx*assist;
-      v.z-=nz*assist;
-    }
   }
   if(contact) v.y=Math.max(v.y,-2.65);
   for(const o of overheads)
@@ -3054,7 +3016,7 @@ function move(dt) {
   // cancelling upward momentum or resetting the airborne jump count.
   p.y = Math.max(terrain(p.x,p.z),p.y + v.y * dt);
   ground = p.y <= y && v.y <= 0;
-  if(!long || contact || pullUp)takeoff=null;
+  if(!long || contact)takeoff=null;
   const diving=takeoff!==null && v.y<0 && p.y<takeoff+.6 &&
     takeoff-Math.max(y,waterline())>=diveDrop;
   if(slide && (!ground || hit))slide=0;
@@ -3063,9 +3025,8 @@ function move(dt) {
       slide=slideDuration;
       takeoff=null;
     }
-    climbing=false;
-    stamina.current=Math.min(stamina.max,stamina.current+62*dt);
-    pullUp=null;
+    const sprinting=running && hypot(p.x-startX,p.z-startZ)>dt;
+    stamina.current=T.MathUtils.clamp(stamina.current+dt*(sprinting ? -1.25 : 6.25),0,stamina.max);
     lastKick=null;
     contact=null;
     kickTime=0;
@@ -3084,10 +3045,7 @@ function move(dt) {
     const inward=Math.min(0,v.x*nx+v.z*nz);
     v.x-=inward*nx;
     v.z-=inward*nz;
-    if(climbing){
-      v.x=v.z=0;
-      fox.rotation.y=Math.atan2(nx,nz);
-    } else fox.rotation.y=Math.atan2(nz,-nx);
+    fox.rotation.y=Math.atan2(nz,-nx);
     long=false;
   }
   const run = hypot(v.x, v.z);
@@ -3105,28 +3063,11 @@ function move(dt) {
     arms[i].position.z = -swing * 0.18;
   });
   wallEffects(dt);
-  const tuck=pullUp ? sin(pi*pullUp.time/.32) : 0;
   const lean=ground && !prone ? T.MathUtils.smoothstep(forward,9.5,14.25) : 0;
-  pose.rotation.x=-.32*tuck-.18*lean;
-  arms[0].position.y=.76+.39*tuck;
-  for(const arm of arms) {
-    arm.rotation.x=-1.35*tuck;
-    arm.position.z-=.24*tuck;
-  }
-  arms[1].position.y+=.39*tuck;
-  legs[0].position.y+=.26*tuck;
-  if(climbing){
-    pose.position.x=0;
-    pose.position.z=.27;
-    paw.visible=false;
-    for(let i=0;i<2;i++){
-      const reach=(i?1:-1)*sin(climbPhase);
-      arms[i].position.set(i?.415:-.415,1.19+reach*.23,-.39);
-      arms[i].rotation.set(-.55,0,0);
-      legs[i].position.z=-.29;
-      legs[i].position.y=.36-reach*.15;
-    }
-  } else pose.position.z=0;
+  pose.rotation.x=-.18*lean;
+  pose.position.z=0;
+  arms[0].position.y=.76;
+  for(const arm of arms)arm.rotation.x=0;
   const breath = wind.value * 1.1;
   const flutter = wind.value * 3.4 + step * 0.65;
   const speedRatio = Math.min(run / 10, 1.2);
@@ -3148,7 +3089,7 @@ function move(dt) {
     ears[i].rotation.x = 0.08 + speedRatio * 0.18 + sin(step + i) * 0.04 * speedRatio;
   }
   pose.position.y=0;
-  if(divePose>0 && !contact && !pullUp){
+  if(divePose>0 && !contact){
     const blend=T.MathUtils.smoothstep(divePose,0,1);
     if(prone && run>.1)fox.rotation.y=facing=Math.atan2(-v.x,-v.z);
     // Rotate about the belly. Level out just above impact and follow inclines.

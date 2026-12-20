@@ -11,9 +11,9 @@ Try one change at a time. Playtest each milestone before moving on. Commit each 
 - [x] Coastal village with accessible rooftops, wall jumps and narrow alleys
 - [x] Autumn forest with traversable branches, fallen logs and streams
 - [x] Highlands with ravines, long-jump gaps and steep slopes
-- [x] Mountain expansion with exposed ledges, vertical routes and hidden passages. Use the shared stamina pool for climbing.
+- [x] Mountain expansion with exposed ledges, vertical routes and hidden passages. Use snow shelves and double jumps to reach West Spire.
 - [x] Coastal cliffs with sea caves, isolated beaches and precarious trails
-- [x] Lake and waterfalls with swimming, diving and underwater caves. Diving drains the same stamina pool as climbing. The fox automatically surfaces when stamina runs out.
+- [x] Lake and waterfalls with swimming, diving and underwater caves. Diving shares stamina with sprinting. The fox automatically surfaces when stamina runs out.
 - [x] A static, illustrated field map drawn from the satchel with M. Collected seals mark their location and reveal nearby terrain. Approaching landmarks sketches them automatically, and traversing secret passages traces shortcuts. Save the journal locally. No minimap or live location marker.
 - [x] Spread out the eight districts around a taller West Spire. Connect them with rolling meadows, winding trails, rocky foothills, a western stream and coastal dunes. Keep the fox’s speed and local jump distances unchanged.
 - [ ] Optional timed deliveries that reward learning routes. Keep free exploration untimed.
@@ -43,5 +43,6 @@ Keep all current moves available during traversal playtests until progression be
 
 ## Shared stamina
 
-- [x] Grab walls automatically while airborne. Hang still unless forward is held to climb. Both hanging and climbing drain stamina. When stamina runs out, release the grip and resume the normal wall slide, with wall jumps still available under the usual rules.
-- [ ] Let players increase maximum stamina through play. Each upgrade allows longer climbs and deeper or longer dives. Latch automatically on airborne wall contact above ground level. No climb button. Decide how to earn upgrades during playtesting.
+- [x] Keep wall slides and wall kicks free. Remove wall grabs, climbing and automatic ledge pull-ups.
+- [x] A full bar supports 20 seconds of ground sprinting or just under 8 seconds of diving. Walking or resting refills it in 4 seconds. After exhaustion, sprinting resumes at a quarter bar. Long jumps remain available.
+- [ ] Consider stamina upgrades for longer sprints and dives during playtesting.
