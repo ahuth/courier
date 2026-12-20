@@ -3017,7 +3017,7 @@ function move(dt) {
       ground=true;
       jumps=0;
       long=false;
-      v.set(dx*carry*.75,0,dz*carry*.75);
+      v.set(dx*4.5,0,dz*4.5);
       squash=.88;
       burst(p.x,p.y,p.z,4,1.3,.8,.11,.24);
     }
@@ -3111,7 +3111,7 @@ function move(dt) {
   const ax = (slide ? 0 : dx * speed) - v.x,
     az = (slide ? 0 : dz * speed) - v.z;
   const slippery=ground && wetRocks.some(o=>o.y===p.y && clearance(p.x,p.z,o)>-.17);
-  const rate = slide ? 0.55*hypot(v.x,v.z)/(slide+dt) : kickTime ? 7 : slippery ? 17 : ground ? (a || b ? 72 : 96) : long ? 8.5 * longJumpRange : a || b ? 38 : 14;
+  const rate = slide ? hypot(v.x,v.z)/(slide+dt) : kickTime ? 7 : slippery ? 17 : ground ? (a || b ? 85 : 165) : long ? 8.5 * longJumpRange : a || b ? 40 : 22;
   const t = Math.min(1, (rate * dt) / (hypot(ax, az) || 1));
   v.x += ax * t;
   v.z += az * t;
@@ -3205,6 +3205,10 @@ function move(dt) {
     if(!wasGround && fallSpeed<-6){
       squash=T.MathUtils.clamp(1+fallSpeed*.016,.76,.94);
       burst(p.x,y,p.z,fallSpeed<-14 ? 7 : 4,fallSpeed<-14 ? 2.4 : 1.5,.9,.13,.3);
+    }
+    if(!wasGround && !diving && !(a || b) && !wetRocks.some(o=>o.y===y && clearance(p.x,p.z,o)>-.17)){
+      // Stick the landing cleanly when keys are released on dry platforms.
+      v.x*=.45; v.z*=.45;
     }
     if(diving && !hit && hypot(v.x,v.z)>1){
       slide=slideDuration;
