@@ -2593,6 +2593,7 @@ const returnPath=[];
 const waterline=()=>waterLevel(p.x,p.z)-1.02;
 function enterWater(){
   clearDive();
+  mantle=null;
   swimming=true;
   ground=long=false;
   contact=lastKick=null;
@@ -2731,7 +2732,7 @@ let yaw = 0,
   long = false,
   step = 0;
 const diveDrop=3,slideDuration=.44;
-let takeoff=null,slide=0,divePose=0,sprintAir=false,squash=1,fovNow=57;
+let takeoff=null,slide=0,divePose=0,sprintAir=false,squash=1,fovNow=57,mantle=null;
 function clearDive(){
   takeoff=null;
   slide=divePose=0;
@@ -2756,6 +2757,7 @@ function reset(home) {
   }
   lastKick=null;
   contact=null;
+  mantle=null;
   kickTime=brace=0;
   for(const d of dust) { d.life=0; d.puff.visible=false; }
   p.copy(safe);
@@ -2979,11 +2981,87 @@ function move(dt) {
     fox.rotation.y += T.MathUtils.clamp(turn, -limit, limit);
   }
   if(swimming && swim(dt,dx,dz,sprint))return;
+  if(mantle){
+    mantle.t+=dt;
+    const u=Math.min(1,mantle.t/mantle.dur);
+    const upCurve=1-(1-u)**3;
+    const fwdCurve=u*u*(3-2*u);
+    p.x=T.MathUtils.lerp(mantle.sx,mantle.ex,fwdCurve);
+    p.z=T.MathUtils.lerp(mantle.sz,mantle.ez,fwdCurve);
+    p.y=T.MathUtils.lerp(mantle.sy,mantle.ey,upCurve)+Math.sin(u*pi)*.18;
+    fox.rotation.y=facing=Math.atan2(mantle.nx,mantle.nz);
+    pose.rotation.x=-.42*(1-u);
+    pose.position.y=0;
+    for(let i=0;i<2;i++){
+      arms[i].position.y=T.MathUtils.lerp(1.18,.76,u);
+      arms[i].position.z=-.24*(1-u);
+      arms[i].rotation.x=-1.1*(1-u);
+      legs[i].position.y=.245+.16*(1-u);
+    }
+    const carry=sprint && !winded ? 15.4 : 10.2;
+    if(u>.45 && buffer>0){
+      // Allow a snappy vault-hop right off the top of the ledge.
+      p.set(mantle.ex,mantle.ey,mantle.ez);
+      mantle=null;
+      buffer=grace=0;
+      ground=false;
+      jumps=1;
+      long=false;
+      sprintAir=Boolean(sprint && !winded);
+      v.set(dx*carry,11.2,dz*carry);
+      squash=1.18;
+      burst(p.x,p.y,p.z,5,1.8,1.2,.13,.28);
+    }else if(u>=1){
+      p.set(mantle.ex,mantle.ey,mantle.ez);
+      mantle=null;
+      ground=true;
+      jumps=0;
+      long=false;
+      v.set(dx*carry*.75,0,dz*carry*.75);
+      squash=.88;
+      burst(p.x,p.y,p.z,4,1.3,.8,.11,.24);
+    }
+    buffer-=dt;
+    wallEffects(dt);
+    shadow.position.set(p.x,floor(p.x,p.z,0,p.y+2)+.05,p.z);
+    target.lerp(p,1-Math.exp(-dt*14));
+    return;
+  }
+  function tryMantle(c,maxRise){
+    const {surface,nx,nz}=c;
+    if(!surface || surface.trunk || surface.broken) return false;
+    const lx=p.x-nx*.56, lz=p.z-nz*.56;
+    const ly=heightAt(surface,lx,lz);
+    const rise=ly-p.y;
+    if(rise<.05 || rise>maxRise) return false;
+    // Make sure the landing spot is on the surface and not blocked by a ceiling or taller wall.
+    if(surface.edges && clearance(lx,lz,surface)<-.1) return false;
+    for(const o of overheads)
+      if(!o.broken && ly+1.75>o.bottom && p.y<o.bottom && clearance(lx,lz,o)>-.24) return false;
+    for(const o of obstacles){
+      if(o===surface || o.broken || heightAt(o,lx,lz)<=ly+.35) continue;
+      if(o.bottom!==undefined && ly+1.75<=o.bottom) continue;
+      if(Math.abs(lx-o.x)>o.r+.28 || Math.abs(lz-o.z)>o.r+.28) continue;
+      if(o.edges ? clearance(lx,lz,o)>-.24 : dist(lx,lz,o)<o.r+.24) return false;
+    }
+    mantle={sx:p.x,sy:p.y,sz:p.z,ex:lx,ey:ly,ez:lz,t:0,dur:.17,nx,nz};
+    contact=lastKick=null;
+    wallRunTime=kickTime=grace=buffer=0;
+    long=false;
+    v.setScalar(0);
+    burst(p.x-nx*.2,ly,p.z-nz*.2,4,1.2,.9,.11,.24);
+    return true;
+  }
   grace = ground ? 0.13 : grace - dt;
   kickTime = Math.max(0,kickTime-dt);
+  const pushingContact = contact && (dx*contact.nx + dz*contact.nz < -0.18 || v.x*contact.nx + v.z*contact.nz < -0.5);
+  const contactRise = contact ? heightAt(contact.surface,p.x,p.z)-p.y : Infinity;
+  // Near the top of a wall while pushing into it, pull up or jump upward instead of kicking away.
+  if(buffer > 0 && pushingContact && contactRise <= 1.65 && tryMantle(contact, 1.65)) return;
+  const nearLip = pushingContact && contactRise <= 2.45;
   // Require a substantially different wall direction before another kick.
   // Adjacent facets of a single cliff shouldn't act like opposing walls.
-  const canKick = contact && (!lastKick ||
+  const canKick = contact && !nearLip && (!lastKick ||
     contact.nx*lastKick.nx + contact.nz*lastKick.nz < 0.5);
   if (buffer > 0 && canKick) {
     lastKick=contact;
@@ -3077,12 +3155,12 @@ function move(dt) {
   v.y -= 30 * dt;
   contact = !ground && !kickTime ? hit : null;
   // Don't turn a jump that can clear the lip into a wall kick.
-  if(contact?.surface.edges){
+  if(contact){
     const {surface,nx,nz}=contact;
     const rise=heightAt(surface,p.x,p.z)-p.y;
     const apex=Math.max(0,v.y)**2/60;
-    const pushing=dx*nx+dz*nz<-.15 || v.x*nx+v.z*nz<-.5;
-    if(rise<.55 || rise<=apex || (pushing && jumps===1 && v.y>=-1 && rise<=apex+2.45))
+    const pushing=dx*nx+dz*nz<-.18 || v.x*nx+v.z*nz<-.5;
+    if(rise<.55 || (surface.edges && rise<=apex) || (pushing && rise<=2.45 && (jumps<2 || rise<=1.45)))
       contact=null;
   }
   // Wall-run along any flat vertical wall while sprinting and steering along its tangent.
@@ -3090,6 +3168,10 @@ function move(dt) {
   const wallSteer=contact ? dx*wallTx + dz*wallTz : 0;
   const wallRun=contact?.surface.edges && sprint &&
     Math.abs(wallSteer)>.45 && wallRunTime<2 && stamina.current>0 && !winded;
+  // Auto pull-up when jumping/double-jumping into the top lip of a ledge.
+  if(!ground && !wallRun && !kickTime && hit && v.y>-7.5 && (dx*hit.nx+dz*hit.nz<-.2)){
+    if(tryMantle(hit,1.35)) return;
+  }
   if(wallRun){
     wallRunTime+=dt;
     stamina.current=Math.max(0,stamina.current-1.25*dt);
